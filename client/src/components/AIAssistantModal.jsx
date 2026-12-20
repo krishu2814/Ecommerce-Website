@@ -17,6 +17,7 @@ const AIAssistantModal = ({ isOpen, onClose, onSelectProduct }) => {
 
   const [inputMessage, setInputMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [agentMode, setAgentMode] = useState('shopping'); // 'shopping' | 'support'
   const [sessionId, setSessionId] = useState(() => `sess-${Date.now()}`);
   const [expandedThoughts, setExpandedThoughts] = useState({});
   const messagesEndRef = useRef(null);
@@ -294,6 +295,57 @@ const AIAssistantModal = ({ isOpen, onClose, onSelectProduct }) => {
     setMessages((prev) => [...prev, newMsg]);
     setLoading(true);
 
+    // Support & Refund Mode: Policy-Grounded RAG + Deterministic Guardrails
+    if (agentMode === 'support') {
+      try {
+        const res = await api.post('/ai/support/chat', {
+          message: userText,
+          sessionId,
+        });
+        if (res.data?.success && res.data?.data) {
+          const data = res.data.data;
+          const thoughtProcess = (data.toolsUsed || []).map(
+            (t) => `Tool '${t.toolName}' -> ${t.status}`
+          );
+          if (data.strippedInvalidCitations?.length > 0) {
+            thoughtProcess.push(`Guardrail stripped unretrieved citation(s): ${data.strippedInvalidCitations.join(', ')}`);
+          }
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: 'assistant',
+              content: data.reply || 'Support evaluation complete.',
+              decision: data.decision,
+              citations: data.citations || [],
+              ruleEvaluations: data.ruleEvaluations || [],
+              thoughtProcess,
+              recommendedProducts: [],
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+          ]);
+          setLoading(false);
+          return;
+        }
+      } catch (err) {
+        const errMsg =
+          err?.response?.status === 401
+            ? 'Please sign in to check order eligibility or submit a refund evaluation.'
+            : err?.response?.data?.message || 'Support & Refund agent is currently unavailable. Please retry shortly.';
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: errMsg,
+            thoughtProcess: ['Support request failed closed without executing any refund.'],
+            recommendedProducts: [],
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        setLoading(false);
+        return;
+      }
+    }
+
     // Primary Flow: Send 100% of user queries directly to Backend AI Model (LLM via Groq / Shopping Agent)
     try {
       // Try /ai/agent/chat first (which ApiGateway forwards to /api/v1/agent/chat)
@@ -498,6 +550,39 @@ const AIAssistantModal = ({ isOpen, onClose, onSelectProduct }) => {
         </div>
       </div>
 
+      {/* Mode Toggle */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '6px',
+          padding: '8px 12px',
+          background: 'var(--bg-secondary)',
+          borderBottom: '1px solid var(--border-subtle)',
+        }}
+      >
+        {[
+          { id: 'shopping', label: 'Shopping Assistant' },
+          { id: 'support', label: 'Support & Refunds' },
+        ].map((mode) => (
+          <button
+            key={mode.id}
+            type="button"
+            onClick={() => setAgentMode(mode.id)}
+            style={{
+              flex: 1,
+              padding: '6px 10px',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              background: agentMode === mode.id ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
+              color: agentMode === mode.id ? '#ffffff' : 'var(--text-secondary)',
+            }}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
+
       {/* Message Stream */}
       <div
         style={{
@@ -559,6 +644,38 @@ const AIAssistantModal = ({ isOpen, onClose, onSelectProduct }) => {
                 {msg.content}
               </div>
             </div>
+
+            {/* Deterministic Refund Decision Badge & Policy Citations */}
+            {msg.decision && msg.decision !== 'INFO_ONLY' && (
+              <div style={{ marginLeft: '36px', display: 'flex', gap: '6px', flexWrap: 'wrap', maxWidth: '85%' }}>
+                <span
+                  className={`badge ${
+                    msg.decision === 'AUTO_APPROVED'
+                      ? 'badge-success'
+                      : msg.decision === 'DENIED'
+                        ? 'badge-danger'
+                        : 'badge-warning'
+                  }`}
+                >
+                  {msg.decision}
+                </span>
+              </div>
+            )}
+
+            {msg.citations && msg.citations.length > 0 && (
+              <div style={{ marginLeft: '36px', display: 'flex', gap: '6px', flexWrap: 'wrap', maxWidth: '85%' }}>
+                {msg.citations.map((c, cIdx) => (
+                  <span
+                    key={cIdx}
+                    className="badge badge-info"
+                    title={`${c.title || ''} (v${c.version || '2026.1'})`}
+                    style={{ fontSize: '0.7rem' }}
+                  >
+                    {c.policyId}
+                  </span>
+                ))}
+              </div>
+            )}
 
             {/* ReAct Thought Process Dropdown */}
             {msg.thoughtProcess && msg.thoughtProcess.length > 0 && (
@@ -669,7 +786,11 @@ const AIAssistantModal = ({ isOpen, onClose, onSelectProduct }) => {
       >
         <input
           type="text"
-          placeholder="Ask for recommendations, inventory..."
+          placeholder={
+            agentMode === 'support'
+              ? 'Ask return policy or share order ID for refund...'
+              : 'Ask for recommendations, inventory...'
+          }
           className="input-field"
           style={{ height: '40px', fontSize: '0.88rem' }}
           value={inputMessage}
