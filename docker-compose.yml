@@ -316,6 +316,7 @@ services:
       ORDER_SERVICE_URL: http://order-service:5012
       PAYMENT_SERVICE_URL: http://payment-service:5013
       INVENTORY_SERVICE_URL: http://inventory-service:5016
+      REFUND_SERVICE_URL: http://refund-service:5019
 
     networks:
       - ecommerce-network
