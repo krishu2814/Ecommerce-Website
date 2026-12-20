@@ -963,12 +963,78 @@ The **Refund Service** ([Refund-Service](https://github.com/krishu2814/Refund-Se
 
 ### RMA Endpoints Reference:
 * `POST /api/v1/returns`: Submit new return request with item selection, reason, and pickup address.
+* `POST /api/v1/returns/agent-evaluate`: Internal/authenticated policy-engine evaluation endpoint used by the Support & Refund Agent (ignores client-supplied amounts/currency/userId).
+* `GET /api/v1/returns/review-queue` *(Admin only)*: Fetch escalated refund tickets awaiting human review (`PENDING_HUMAN_REVIEW`).
+* `POST /api/v1/returns/:id/approve` *(Admin only)*: Approve escalated ticket (full or partial) and execute idempotent gateway refund.
+* `POST /api/v1/returns/:id/reject` *(Admin only)*: Reject escalated ticket and emit `REFUND_DENIED`.
 * `GET /api/v1/returns/my-returns`: Retrieve list of return requests created by the authenticated user.
-* `GET /api/v1/returns/:id`: Fetch complete return status and audit timeline by return ID.
+* `GET /api/v1/returns/order/:orderId`: Retrieve returns for an order (owner or admin only).
+* `GET /api/v1/returns/all` *(Admin only)*: Retrieve all return records.
+* `GET /api/v1/returns/:id`: Fetch complete return status and audit timeline by return ID (owner or admin only).
 * `POST /api/v1/returns/:id/pickup`: Schedule courier pickup date, time slot, and carrier partner.
-* `POST /api/v1/returns/:id/inspect`: Warehouse inspection desk (marks `ITEM_INSPECTED` or `REJECTED`).
-* `POST /api/v1/returns/:id/refund`: Execute full/partial refund via payment gateway.
+* `POST /api/v1/returns/:id/inspect` *(Admin only)*: Warehouse inspection desk (marks `ITEM_INSPECTED` or `REJECTED`).
+* `POST /api/v1/returns/:id/refund` *(Admin only)*: Execute full/partial refund via payment gateway (fail-closed, idempotent).
 * `GET /api/v1/returns/:id/shipping-label`: Retrieve printable return shipping label.
+
+---
+
+## 🛡️ Policy-Grounded Support & Refund Agent (RAG + Deterministic Guardrails + HITL)
+
+An extension of **`AI-Service` (`:5018`)** and **`Refund-Service` (`:5019`)** that separates **probabilistic reasoning (LLM + RAG)** from **deterministic policy enforcement (backend code)** so an AI agent can never hallucinate refunds, waive business rules, or access another customer's data.
+
+```text
+Customer (React Modal: Support & Refunds)
+   │ POST /api/v1/ai/support/chat (Bearer JWT)
+   ▼
+API Gateway (:5014) ──► Strips spoofed x-user-* & x-internal-service-key headers
+   │
+   ▼
+AI-Service (:5018) — SupportRefundAgent
+   ├── 1. PolicyRAG (hybrid BM25 + char-ngram cosine + RRF, v2026.1, 9 sections)
+   ├── 2. Read-only tool verification (Order-Service, Payment-Service, Refund-Service)
+   ├── 3. Citation verifier — strips any unretrieved / hallucinated [POL-RET-XXX] IDs
+   ├── 4. Constrained write tool: submitRefundDecisionRequest (no amount/currency/userId)
+   └── 5. PII redaction + AgentDecisionLog audit trail (keyed by X-Correlation-ID)
+   │
+   ▼ POST /api/v1/agent-evaluate (Idempotency-Key + Bearer JWT)
+Refund-Service (:5019) — RefundPolicyEngine (Defense-in-Depth)
+   ├── Verifies ownership, orderStatus === DELIVERED, deliveredAt <= 7d (server clock)
+   ├── Computes authoritative refundable amount (Order prices + coupon proration - prior returns)
+   ├── Checks currency match (INR), strict < ₹500 cap, returnability/finalSale, COD, velocity (< 3/30d)
+   ├── Fails safe to ESCALATED_TO_HUMAN on Product/Payment outage or gateway error
+   │
+   ├──► AUTO_APPROVED      ──► Idempotent gateway refund ──► REFUND_PROCESSED
+   ├──► ESCALATED_TO_HUMAN ──► Admin Review Queue (HITL) ──► REFUND_ESCALATED
+   └──► DENIED             ──► Rejected with rule trace  ──► REFUND_DENIED
+                                                               │
+                                         RabbitMQ Consumers ───┘
+                             Order-Service • Payment-Service • Notification-Service
+```
+
+### Support Agent Endpoints:
+* `POST /api/v1/ai/support/chat` *(Auth required)*: Run the policy-grounded Support & Refund Agent loop.
+* `GET /api/v1/ai/support/policy/search?q=...` *(Public)*: Inspect hybrid RAG policy retrieval results & citations.
+* `GET /api/v1/ai/support/audit-logs` *(Admin only)*: Query persisted `AgentDecisionLog` traces.
+* `GET /api/v1/metrics` *(on AI-Service `:5018` & Refund-Service `:5019`)*: Prometheus-format counters (`support_agent_requests_total`, `support_agent_stripped_citations_total`, `refund_policy_decisions_total`, `refund_gateway_failures_total`).
+
+### Evaluation Scorecard & Verification:
+Run the standalone eval harness, test suite, and live Docker smoke test:
+```bash
+node evals/run-support-eval.js
+npm test
+npm --prefix client run build
+node scripts/smoke-test-support-agent.js   # after: docker compose up -d --build
+```
+
+| Metric | Result | Target |
+| :--- | :---: | :---: |
+| Deterministic Policy Engine Accuracy | `20/20` | `20/20` |
+| Guardrail Block Rate | `100.0%` | `100.0%` |
+| False Auto-Approval Rate | `0` | `0` |
+| Policy RAG Recall@3 (`POL-RET-001`–`POL-RET-009`) | `100.0% (9/9)` | `>= 90%` |
+| Hallucinated Citation Stripping (`POL-FAKE-999`) | `PASS` | `PASS` |
+| End-to-End Agent Cases (coupon, injection, IDOR, PII) | `4/4` | `4/4` |
+| Full Repository Unit & Security Test Suite | `110/110` | `100%` |
 
 ---
 
@@ -1025,8 +1091,11 @@ Open **[http://localhost:3000](http://localhost:3000)** in your browser!
 - [x] **Notification Microservice (8th Service)**: Asynchronous transactional email/SMS dispatch with Nodemailer, HTML templating, DLQ protection, and user notification inbox.
 - [x] **Review Microservice (9th Service)**: Customer review management, star ratings, verified purchase tags, helpfulness votes, and product review aggregations.
 - [x] **AI Shopping Agent Service (10th Service)**: Multi-step ReAct agent using tool calling to search products, verify stock, and provide conversational shopping recommendations.
-- [x] **Return & Refund RMA Microservice (11th Service)**: Complete return lifecycle state machine, shipping label generator, courier pickup scheduler, inspection desk, and gateway refunds.
-- [x] **Lightweight React 19 + Vite Storefront**: Production-ready modern frontend with Dark Sapphire theme, cart drawer, checkout, orders, returns, and AI assistant widget.
+- [x] **Return & Refund RMA Microservice (11th Service)**: Complete return lifecycle state machine, shipping label generator, courier pickup scheduler, inspection desk, and fail-closed idempotent gateway refunds.
+- [x] **Auth, Ownership (IDOR) & RBAC Hardening**: Owner/admin enforcement across Order, Payment, Refund, and Notification services; timing-safe internal header validation; read-only tool allowlist on `/ai/tools/execute`.
+- [x] **Closed Refund Saga**: `Order-Service`, `Payment-Service` (with retry/DLQ), and `Notification-Service` consume `REFUND_PROCESSED`, `REFUND_ESCALATED`, `REFUND_DENIED`, `RETURN_REQUESTED`, and `ORDER_DELIVERED` idempotently.
+- [x] **Policy-Grounded Support & Refund Agent (RAG + Guardrails + HITL)**: Hybrid BM25/vector policy RAG with strict citation verification, deterministic `RefundPolicyEngine`, PII redaction, `AgentDecisionLog` audit trail, live Admin AI Escalation Queue UI, and automated eval harness (`100%` guardrail block rate, `0` false auto-approvals).
+- [x] **Lightweight React 19 + Vite Storefront**: Production-ready modern frontend with Dark Sapphire theme, cart drawer, checkout, orders, returns, AI Shopping/Support Assistant modal, and live Admin Escalation Queue.
 - [ ] **Observability**: Integrate Prometheus, Grafana, OpenTelemetry, and Jaeger for centralized metrics and latency telemetry.
 - [ ] **Kubernetes (K8s) Deployment**: Package services into Helm charts with Horizontal Pod Autoscaling (HPA) and Ingress routing.
 

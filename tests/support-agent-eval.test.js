@@ -178,4 +178,53 @@ describe('Policy-Grounded Support & Refund Agent Suite', () => {
     assert.strictEqual(rejected.humanReview.status, 'REJECTED');
     assert.strictEqual(events[1].k, 'REFUND_DENIED');
   });
+
+  it('restocks non-damaged refunded items idempotently and skips damaged/defective items', async () => {
+    const { processRefundRestockEvent } = await import('../services/Inventory-Service/src/consumer/refund-processed-consumer.js');
+    const stock = { p1: { quantity: 10, processedRefundIds: [] } };
+    const fakeRepo = {
+      restockIfUnprocessed: async (pid, qty, key) => {
+        const rec = stock[pid];
+        if (!rec || rec.processedRefundIds.includes(key)) return null;
+        rec.quantity += qty;
+        rec.processedRefundIds.push(key);
+        return rec;
+      },
+    };
+
+    const damaged = await processRefundRestockEvent(
+      { event: 'REFUND_PROCESSED', orderId: 'ord_1', returnId: 'ret_dmg', reasonCategory: 'DAMAGED', items: [{ productId: 'p1', quantity: 2 }] },
+      fakeRepo
+    );
+    assert.strictEqual(damaged.skipped, true);
+    assert.strictEqual(stock.p1.quantity, 10);
+
+    const restocked = await processRefundRestockEvent(
+      { event: 'REFUND_PROCESSED', orderId: 'ord_2', returnId: 'ret_good', reasonCategory: 'WRONG_ITEM', itemCondition: 'GOOD', items: [{ productId: 'p1', quantity: 2 }] },
+      fakeRepo
+    );
+    assert.strictEqual(restocked.restocked, 2);
+    assert.strictEqual(stock.p1.quantity, 12);
+
+    // Replay must not double-restock
+    const replay = await processRefundRestockEvent(
+      { event: 'REFUND_PROCESSED', orderId: 'ord_2', returnId: 'ret_good', reasonCategory: 'WRONG_ITEM', itemCondition: 'GOOD', items: [{ productId: 'p1', quantity: 2 }] },
+      fakeRepo
+    );
+    assert.strictEqual(replay.restocked, 0);
+    assert.strictEqual(stock.p1.quantity, 12);
+  });
+
+  it('exposes Prometheus-format metrics on AI-Service and Refund-Service', () => {
+    const aiMetrics = require('../services/AI-Service/src/utils/metrics');
+    const refundMetrics = require('../services/Refund-Service/src/utils/metrics');
+    aiMetrics.recordSupportDecision({ decision: 'AUTO_APPROVED', strippedCount: 1, latencyMs: 42 });
+    refundMetrics.recordPolicyDecision('ESCALATED_TO_HUMAN');
+
+    const aiOut = aiMetrics.renderPrometheusMetrics();
+    const refOut = refundMetrics.renderPrometheusMetrics();
+    assert.ok(aiOut.includes('support_agent_requests_total{decision="AUTO_APPROVED"}'));
+    assert.ok(aiOut.includes('support_agent_stripped_citations_total'));
+    assert.ok(refOut.includes('refund_policy_decisions_total{decision="ESCALATED_TO_HUMAN"}'));
+  });
 });

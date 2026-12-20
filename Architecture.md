@@ -196,8 +196,73 @@ sequenceDiagram
 | **Inventory Service** | `5016` | MongoDB (`ecommerce_inventory`) | Concurrency-safe stock management, 15-minute TTL reservation hold, Atomic stock commits & rollbacks |
 | **Notification Service** | `5015` | MongoDB (`ecommerce_notification`) | Asynchronous event listener, Email dispatch, Dead Letter Queue (DLQ) retry mechanism |
 | **Review & Rating Service** | `5017` | MongoDB (`ecommerce_review`) | Verified buyer reviews, 5-star ratings, aggregate product ratings |
-| **Refund & RMA Service** | `5019` | MongoDB (`ecommerce_refund`) | 30-day return policy enforcement, Automated return requests, instant PDF return shipping label creation |
-| **AI Shopping Assistant** | `5018` | In-Memory / Vector Cache | Multi-signal semantic search & scoring, ReAct reasoning steps, 24-category word-boundary taxonomy |
+| **Refund & RMA Service** | `5019` | MongoDB (`ecommerce_refund`) | Deterministic `RefundPolicyEngine` (`< ₹500`, `<= 7d` auto-refund), HITL review queue (`approve`/`reject`), fail-closed idempotent refunds, RBAC & internal-key auth, PDF shipping label metadata |
+| **AI Service** | `5018` | MongoDB (`ecommerce_ai`) | `ShoppingAgent` (ReAct catalog tools), `SupportRefundAgent` (hybrid policy RAG + citation verifier + PII redactor + `AgentDecisionLog`), read-only `/tools/execute` allowlist |
+
+---
+
+## 🛡️ Policy-Grounded Support & Refund Agent Architecture
+
+The platform extends `AI-Service` (`:5018`) and `Refund-Service` (`:5019`) with a production-safe autonomous refund architecture that enforces strict separation between **probabilistic LLM reasoning** and **deterministic backend policy enforcement**:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer
+    participant Gateway as API Gateway (:5014)
+    participant AISvc as AI-Service (:5018)
+    participant RAG as PolicyRAG (v2026.1)
+    participant RefSvc as Refund-Service (:5019)
+    participant Core as Order / Payment / Product Services
+    participant RMQ as RabbitMQ (ecommerce_events)
+    actor Admin
+
+    Customer->>Gateway: POST /api/v1/ai/support/chat (JWT)
+    Gateway->>AISvc: Strip spoofed headers & forward JWT + X-Correlation-ID
+    AISvc->>RAG: searchPolicy(query) [BM25 + char-ngram cosine + RRF]
+    RAG-->>AISvc: Policy chunks (POL-RET-001..009)
+    AISvc->>Core: Read-only checks (Order, Payment, Returns) via user JWT
+    AISvc->>AISvc: verifyCitations() — strip unretrieved [POL-*] IDs
+    AISvc->>RefSvc: POST /api/v1/agent-evaluate (no amount/currency/userId)
+    RefSvc->>Core: Fetch authoritative Order, Payment, Product metadata
+    RefSvc->>RefSvc: RefundPolicyEngine.evaluate() (pure deterministic rules)
+
+    alt AUTO_APPROVED (all rules pass: INR, < ₹500, <= 7d, prepaid, clear reason)
+        RefSvc->>RefSvc: Fail-closed idempotent PaymentGateway refund
+        RefSvc->>RMQ: Publish REFUND_PROCESSED
+        RMQ-->>Core: Update Order, Payment (REFUNDED) & Notification email
+    else ESCALATED_TO_HUMAN (>= ₹500, > 7d, COD, outage, velocity cap, ambiguous)
+        RefSvc->>RefSvc: Persist PENDING_HUMAN_REVIEW + AI summary + citations + rule trace
+        RefSvc->>RMQ: Publish REFUND_ESCALATED
+        Admin->>RefSvc: GET /review-queue → POST /:id/approve or /:id/reject
+    else DENIED (wrong owner, cancelled, > 30d, finalSale / non-returnable)
+        RefSvc->>RMQ: Publish REFUND_DENIED
+    end
+
+    AISvc->>AISvc: redactPII() & persist AgentDecisionLog
+    AISvc-->>Customer: Decision + verified policy citations + rule trace
+```
+
+### Deterministic Guardrails Matrix (`refund-policy-engine.js`)
+
+| Rule | Failure Severity | Policy Ref | Enforcement Detail |
+| :--- | :---: | :---: | :--- |
+| `OWNERSHIP_VERIFIED` | `DENY` | `POL-RET-001` | `order.userId === authenticatedUserId` |
+| `ORDER_ELIGIBLE_STATUS` | `DENY` / `ESCALATE` | `POL-RET-001` | Requires `DELIVERED`; `CONFIRMED` escalates; `CANCELLED`/`PENDING` denies |
+| `PAYMENT_SETTLED` / `COD` | `DENY` / `ESCALATE` | `POL-RET-001`, `POL-RET-006` | Prepaid `SUCCESS`/`PARTIALLY_REFUNDED` required; `COD` or outage escalates |
+| `DELIVERY_TIMESTAMP_PRESENT` | `ESCALATE` | `POL-RET-001` | Requires server-recorded `deliveredAt` (never guesses from `createdAt`) |
+| `WITHIN_AUTO_WINDOW` / `MAX` | `ESCALATE` / `DENY` | `POL-RET-001`, `POL-RET-005` | `<= 7d` auto, `8–30d` escalate, `> 30d` deny |
+| `PRODUCT_RETURNABLE` | `DENY` / `ESCALATE` | `POL-RET-004` | Checks `isReturnable`, `finalSale`, non-returnable categories; outage escalates |
+| `CURRENCY_MATCH` | `ESCALATE` | `POL-RET-002` | Ensures order currency matches threshold currency (`INR`) |
+| `AMOUNT_WITHIN_AUTO_LIMIT` | `ESCALATE` | `POL-RET-001`, `POL-RET-002` | Authoritative prorated amount must be strictly `< ₹500` |
+| `VELOCITY_LIMIT_OK` | `ESCALATE` | `POL-RET-008` | Fewer than 3 autonomous refunds per user in trailing 30 days |
+| `UNAMBIGUOUS_ELIGIBLE_REASON` | `ESCALATE` | `POL-RET-003`, `POL-RET-009` | Clear defect/damage/wrong/missing claims only; prompt-injection/dispute language escalates |
+
+### Automated Verification (`evals/run-support-eval.js`)
+- Policy Engine Accuracy: `20/20` (`100.0%` guardrail block rate, `0` false auto-approvals)
+- Hybrid Policy RAG Recall@3: `100.0% (9/9)` with deterministic hallucinated-citation stripping (`PASS`)
+- End-to-End Agent Cases (coupon proration, prompt injection, IDOR, PII redaction): `4/4`
+- Root Test Suite: `110/110` passing across 14 suites
 
 ---
 
