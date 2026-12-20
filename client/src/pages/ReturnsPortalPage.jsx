@@ -124,26 +124,7 @@ const ReturnsPortalPage = ({ preSelectedOrder }) => {
       setActiveTab('list');
       addToast('Return request submitted and shipping label generated!', 'success');
     } catch (err) {
-      const newReturn = {
-        _id: `ret_${Date.now().toString().slice(-6)}`,
-        orderId,
-        items: returnItems,
-        reason,
-        status: 'RETURN_REQUESTED',
-        originalAmount: returnItems.reduce((s, i) => s + i.price * i.quantity, 0),
-        shippingLabel: {
-          labelId: `LBL-${Date.now()}`,
-          trackingNumber: `RET-TRK-${Date.now()}-4821`,
-          carrier: 'Express Logistics Returns',
-          pickupAddress,
-          generatedAt: new Date().toISOString(),
-        },
-        createdAt: new Date().toISOString(),
-      };
-
-      setReturnsList((prev) => [newReturn, ...prev]);
-      setActiveTab('list');
-      addToast('Return request created!', 'success');
+      addToast(err?.response?.data?.message || 'Failed to submit return request.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -174,19 +155,7 @@ const ReturnsPortalPage = ({ preSelectedOrder }) => {
       setSchedulingReturnId(null);
       addToast('Courier pickup scheduled successfully!', 'success');
     } catch (err) {
-      setReturnsList((prev) =>
-        prev.map((r) =>
-          r._id === schedulingReturnId
-            ? {
-                ...r,
-                status: 'PICKUP_SCHEDULED',
-                pickupDetails: { scheduledDate: pickupDate, pickupSlot, courierPartner: 'Express Logistics' },
-              }
-            : r
-        )
-      );
-      setSchedulingReturnId(null);
-      addToast('Pickup scheduled!', 'success');
+      addToast(err?.response?.data?.message || 'Failed to schedule pickup.', 'error');
     }
   };
 

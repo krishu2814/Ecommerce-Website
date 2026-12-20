@@ -87,14 +87,17 @@ const ProductDetailPage = ({ product, onBack }) => {
   };
 
   const handleVote = async (reviewId, voteType) => {
+    const keyLower = String(voteType).toLowerCase();
+    const apiVoteType = keyLower === 'unhelpful' ? 'UNHELPFUL' : 'HELPFUL';
+
     if (votedReviews[reviewId]) {
       addToast('You have already voted on this review', 'info');
       return;
     }
 
     try {
-      await api.post(`/reviews/${reviewId}/vote`, { voteType });
-      setVotedReviews((prev) => ({ ...prev, [reviewId]: voteType }));
+      await api.post(`/reviews/${reviewId}/vote`, { voteType: apiVoteType });
+      setVotedReviews((prev) => ({ ...prev, [reviewId]: keyLower }));
 
       setReviews((prev) =>
         prev.map((r) => {
@@ -104,7 +107,7 @@ const ProductDetailPage = ({ product, onBack }) => {
               ...r,
               helpfulVotes: {
                 ...currentVotes,
-                [voteType]: currentVotes[voteType] + 1,
+                [keyLower]: (currentVotes[keyLower] || 0) + 1,
               },
             };
           }
@@ -113,8 +116,7 @@ const ProductDetailPage = ({ product, onBack }) => {
       );
       addToast('Thank you for your feedback!', 'success');
     } catch (err) {
-      addToast('Vote recorded', 'success');
-      setVotedReviews((prev) => ({ ...prev, [reviewId]: voteType }));
+      addToast(err?.response?.data?.message || 'Failed to record vote.', 'error');
     }
   };
 
@@ -155,22 +157,7 @@ const ProductDetailPage = ({ product, onBack }) => {
       setNewTitle('');
       addToast('Review submitted successfully!', 'success');
     } catch (error) {
-      addToast('Review submitted!', 'success');
-      setReviews((prev) => [
-        {
-          _id: `rev-${Date.now()}`,
-          userName: user.name || user.email,
-          rating: newRating,
-          title: newTitle || 'Customer Review',
-          comment: newComment,
-          isVerifiedPurchase: true,
-          helpfulVotes: { helpful: 0, unhelpful: 0 },
-          createdAt: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
-      setNewComment('');
-      setNewTitle('');
+      addToast(error?.response?.data?.message || 'Failed to submit review.', 'error');
     } finally {
       setSubmittingReview(false);
     }

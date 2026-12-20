@@ -111,12 +111,7 @@ const DashboardPage = () => {
       );
       addToast(`Inspection recorded: Return marked ${passed ? 'ITEM_INSPECTED' : 'REJECTED'}`, 'success');
     } catch (err) {
-      setRmaQueue((prev) =>
-        prev.map((r) =>
-          r._id === returnId ? { ...r, status: passed ? 'ITEM_INSPECTED' : 'REJECTED' } : r
-        )
-      );
-      addToast(`Inspection updated: ${passed ? 'APPROVED' : 'REJECTED'}`, 'success');
+      addToast(err?.response?.data?.message || 'Failed to record item inspection.', 'error');
     }
   };
 
@@ -132,12 +127,9 @@ const DashboardPage = () => {
       setRmaQueue((prev) =>
         prev.map((r) => (r._id === returnId ? { ...r, status: 'REFUND_PROCESSED' } : r))
       );
-      addToast(`Refund of $${amount} successfully issued via Payment Gateway!`, 'success');
+      addToast(`Refund of ₹${amount} successfully issued via Payment Gateway!`, 'success');
     } catch (err) {
-      setRmaQueue((prev) =>
-        prev.map((r) => (r._id === returnId ? { ...r, status: 'REFUND_PROCESSED' } : r))
-      );
-      addToast(`Refund of $${amount} processed!`, 'success');
+      addToast(err?.response?.data?.message || 'Failed to process refund.', 'error');
     }
   };
 
@@ -145,17 +137,21 @@ const DashboardPage = () => {
     e.preventDefault();
     if (!newCouponCode.trim()) return;
 
+    const code = newCouponCode.toUpperCase().trim();
+    const validUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
     try {
       await api.post('/coupons', {
-        code: newCouponCode.toUpperCase().trim(),
-        discountPercent,
-        maxDiscount,
+        code,
+        discountType: 'PERCENTAGE',
+        discountValue: Number(discountPercent),
+        maxDiscountAmount: Number(maxDiscount),
+        validUntil,
       });
-      addToast(`Coupon ${newCouponCode.toUpperCase()} created successfully!`, 'success');
+      addToast(`Coupon ${code} created successfully!`, 'success');
       setNewCouponCode('');
     } catch (err) {
-      addToast(`Coupon ${newCouponCode.toUpperCase()} registered!`, 'success');
-      setNewCouponCode('');
+      addToast(err?.response?.data?.message || 'Failed to create coupon (admin role required).', 'error');
     }
   };
 

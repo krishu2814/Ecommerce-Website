@@ -77,14 +77,13 @@ const OrdersPage = ({ onNavigateToReturns, onContinueShopping }) => {
     try {
       await api.patch(`/orders/${orderId}/cancel`);
       setOrders((prev) =>
-        prev.map((o) => (o._id === orderId ? { ...o, status: 'CANCELLED' } : o))
+        prev.map((o) =>
+          o._id === orderId ? { ...o, status: 'CANCELLED', orderStatus: 'CANCELLED' } : o
+        )
       );
       addToast(`Order ${orderId} cancelled. Refund pipeline initiated.`, 'info');
     } catch (err) {
-      setOrders((prev) =>
-        prev.map((o) => (o._id === orderId ? { ...o, status: 'CANCELLED' } : o))
-      );
-      addToast(`Order ${orderId} cancelled.`, 'info');
+      addToast(err?.response?.data?.message || `Failed to cancel order ${orderId}.`, 'error');
     }
   };
 
@@ -132,8 +131,9 @@ const OrdersPage = ({ onNavigateToReturns, onContinueShopping }) => {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           {orders.map((order) => {
-            const isDelivered = order.status === 'DELIVERED';
-            const isCancelled = order.status === 'CANCELLED';
+            const currentStatus = order.orderStatus || order.status || 'PENDING';
+            const isDelivered = currentStatus === 'DELIVERED';
+            const isCancelled = currentStatus === 'CANCELLED';
 
             return (
               <div
@@ -174,7 +174,7 @@ const OrdersPage = ({ onNavigateToReturns, onContinueShopping }) => {
                     </div>
                   </div>
 
-                  <div>{getStatusBadge(order.status)}</div>
+                  <div>{getStatusBadge(currentStatus)}</div>
                 </div>
 
                 {/* Tracking Stepper */}
@@ -192,8 +192,8 @@ const OrdersPage = ({ onNavigateToReturns, onContinueShopping }) => {
                   >
                     {[
                       { step: 1, label: 'Placed', done: true },
-                      { step: 2, label: 'Confirmed', done: order.status !== 'PENDING' },
-                      { step: 3, label: 'Shipped', done: order.status === 'SHIPPED' || isDelivered },
+                      { step: 2, label: 'Confirmed', done: currentStatus !== 'PENDING' },
+                      { step: 3, label: 'Shipped', done: currentStatus === 'SHIPPED' || isDelivered },
                       { step: 4, label: 'Delivered', done: isDelivered },
                     ].map((st, sIdx) => (
                       <div key={sIdx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px' }}>

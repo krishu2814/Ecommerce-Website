@@ -156,20 +156,8 @@ export const CartProvider = ({ children }) => {
         addToast(`Coupon ${code.toUpperCase()} applied successfully!`, 'success');
       }
     } catch (error) {
-      // Fallback local promo calculation for popular demo codes
-      const upper = code.toUpperCase().trim();
-      if (upper === 'SAVE20') {
-        const discount = Number((subtotal * 0.2).toFixed(2));
-        setCoupon({ code: 'SAVE20', discountAmount: discount, discountPercent: 20 });
-        addToast('Promo code SAVE20 applied (20% off)!', 'success');
-      } else if (upper === 'FLAT50') {
-        const discount = Math.min(50, subtotal);
-        setCoupon({ code: 'FLAT50', discountAmount: discount, discountPercent: 0 });
-        addToast('Promo code FLAT50 applied ($50 off)!', 'success');
-      } else {
-        const msg = error.response?.data?.message || 'Invalid or expired coupon code';
-        addToast(msg, 'danger');
-      }
+      const msg = error.response?.data?.message || 'Invalid or expired coupon code';
+      addToast(msg, 'danger');
     }
   };
 

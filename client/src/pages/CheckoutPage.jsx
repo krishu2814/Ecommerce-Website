@@ -138,15 +138,21 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
         simulateFailure,
       };
 
-      let orderId = `ORD-${Date.now().toString().slice(-6)}`;
+      let orderId = null;
 
       try {
         const orderRes = await api.post('/orders', orderPayload);
-        if (orderRes.data?.data?._id || orderRes.data?.data?.orderId) {
-          orderId = orderRes.data.data._id || orderRes.data.data.orderId;
-        }
+        orderId = orderRes.data?.data?._id || orderRes.data?.data?.orderId || null;
       } catch (err) {
-        console.warn('Order-Service call failed, creating local order context:', err.message);
+        setProcessing(false);
+        addToast(err?.response?.data?.message || 'Failed to place order. Please ensure you are signed in and items are valid.', 'error');
+        return;
+      }
+
+      if (!orderId) {
+        setProcessing(false);
+        addToast('Order service did not return a valid order ID.', 'error');
+        return;
       }
 
       // Step 2: Initialize Payment Intent or Process with real Multi-Gateway Service
@@ -220,7 +226,18 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
           transactionId = paymentResult?.transactionId || transactionId;
         }
       } catch (pErr) {
-        console.warn('Payment-Service execution note:', pErr.message);
+        setProcessing(false);
+        addToast(
+          pErr?.response?.data?.message || pErr.message || 'Payment verification failed. Your cart has been preserved.',
+          'danger'
+        );
+        return;
+      }
+
+      if (paymentResult && paymentResult.success === false) {
+        setProcessing(false);
+        addToast(paymentResult.reason || 'Payment was declined.', 'danger');
+        return;
       }
 
       // Step 3: Complete Order UI Flow
