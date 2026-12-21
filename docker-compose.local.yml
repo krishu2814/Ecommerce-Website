@@ -1,0 +1,111 @@
+services:
+  mongodb:
+    image: mongo:latest
+    container_name: ecommerce-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecommerce-network
+
+  auth-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_auth
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  product-service:
+    environment:
+      MONGO_URL: mongodb://mongodb://mongodb:27017/ecommerce_product
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  cart-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_cart
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  order-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_order
+      DEFAULT_CURRENCY: INR
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  payment-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_payment
+      DEFAULT_CURRENCY: INR
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  inventory-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_inventory
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_notification
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  review-service:
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/ecommerce_review
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ai-service:
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/ecommerce_ai
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  refund-service:
+    environment:
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_refund
+      DEFAULT_CURRENCY: INR
+      AUTO_REFUND_CURRENCY: INR
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  mongo_data:
