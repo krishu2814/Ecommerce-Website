@@ -9,9 +9,11 @@ An enterprise-grade, distributed e-commerce platform built with **Node.js, Expre
 ```mermaid
 flowchart TB
     subgraph ClientLayer["Frontend & Client Layer"]
-        ClientApp["React 19 + Vite Storefront (:5173 / Render)"]
-        AISearch["AI Semantic Search & ReAct Assistant"]
+        ClientApp["React 19 + Vite Storefront (:3000)"]
+        SupportStudio["Support & Policy Studio (#/support-studio)"]
+        AISearch["AI Copilot Drawer (Shopping + Support Agents)"]
         CheckoutUI["Multi-Gateway Checkout (Stripe / Razorpay / COD)"]
+        ClientApp --> SupportStudio
         ClientApp --> AISearch
         ClientApp --> CheckoutUI
     end
@@ -262,7 +264,7 @@ sequenceDiagram
 - Policy Engine Accuracy: `20/20` (`100.0%` guardrail block rate, `0` false auto-approvals)
 - Hybrid Policy RAG Recall@3: `100.0% (9/9)` with deterministic hallucinated-citation stripping (`PASS`)
 - End-to-End Agent Cases (coupon proration, prompt injection, IDOR, PII redaction): `4/4`
-- Root Test Suite: `110/110` passing across 14 suites
+- Root Test Suite: `126/126` passing across 63 suites / 16 test files
 
 ---
 

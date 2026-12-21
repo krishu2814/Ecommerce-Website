@@ -26,8 +26,11 @@ The platform is designed to demonstrate how a real-world ecommerce backend can b
 9. [End-to-End Testing Walkthrough with cURL](#-end-to-end-testing-walkthrough-with-curl)
 10. [Docker & Container Orchestration](#-docker--container-orchestration)
 11. [Environment Variables Reference](#-environment-variables-reference)
-12. [Production Roadmap & Distributed Patterns](#-production-roadmap--distributed-patterns)
-13. [Author & License](#-author--license)
+12. [Redis Caching, Rate Limiting & Tracing](#-redis-distributed-caching--gateway-rate-limiting)
+13. [Notification, Return/RMA & Policy-Grounded AI Agent](#-notification-microservice-8th-service)
+14. [React 19 + Vite Frontend Storefront](#-react-19--vite-modern-frontend-storefront-client)
+15. [Production Roadmap & Distributed Patterns](#-production-roadmap--distributed-patterns)
+16. [Author & License](#-author--license)
 
 ---
 
@@ -106,7 +109,7 @@ All services and the frontend client are structured as modular components:
 
 | Component / Service | Repository / Folder | Port | Protocol | Primary Database | Key Capabilities | Status |
 | :--- | :--- | :---: | :---: | :--- | :--- | :---: |
-| **React Storefront Client** | [`client/`](./client) | `5173` | HTTP / SPA | Browser Cache | React 19, Vite, Vanilla CSS Design System, AI ReAct Widget, Cart Drawer | ✅ Active |
+| **React Storefront Client** | [`client/`](./client) | `3000` | HTTP / SPA | Browser Storage | React 19, Vite, Carbon Noir / Alabaster UI, Support & Policy Studio, Notification Drawer, AI Copilot & Audit Console | ✅ Active |
 | **API Gateway** | [ApiGateway-Service](https://github.com/krishu2814/API_GATEWAY-SERVICE-ECOMMERCE-WEBSITE.git) | `5014` | HTTP | — | Reverse Proxy, Rate Limiting (Redis), Auth Stripping, Tracing | ✅ Active |
 | **Auth Service** | [Auth-Service](https://github.com/krishu2814/Auth-Service.git) | `5011` | HTTP | MongoDB (`ecommerce_auth`) | Bcrypt, JWT, User Roles (Customer/Vendor/Admin) | ✅ Active |
 | **Product Service** | [Product-Service](https://github.com/krishu2814/Product-Service.git) | `5009` | HTTP | MongoDB (`ecommerce_product`) | Text Search, Redis Cache-Aside, Filtering | ✅ Active |
@@ -447,14 +450,19 @@ Central reverse proxy built on Express 5. Receives incoming client requests, ver
 #### Routing Configuration
 
 | Route Prefix | Target Service | Path Forwarding Prefix | Authentication |
-| :--- | :--- | :---: | :---: |
-| `/api/v1/auth/*` | `http://auth-service:5011` | `""` | Public |
-| `/api/v1/products/*` | `http://product-service:5009` | `""` | Public (`GET`) / 🔒 Protected (`POST`, `PATCH`, `DELETE`) |
+| :--- | :--- | :---: | :--- |
+| `/api/v1/auth/*` | `http://auth-service:5011` | `""` | Public (`signup`, `signin`) / 🔒 (`profile`, `user/*`) |
+| `/api/v1/products/*` | `http://product-service:5009` | `""` | Public (`GET`) / 🔒 Vendor/Admin (`POST`, `PATCH`, `DELETE`) |
 | `/api/v1/cart/*` | `http://cart-service:5010` | `""` | 🔒 Protected |
 | `/api/v1/orders/*` | `http://order-service:5012` | `""` | 🔒 Protected |
-| `/api/v1/payment/*` | `http://payment-service:5013` | `""` | 🔒 Protected |
-| `/api/v1/inventory/*` | `http://inventory-service:5016` | `"/inventory"` | 🔒 Protected |
+| `/api/v1/coupons/*` | `http://order-service:5012` | `"/coupons"` | 🔒 Protected (Admin creates coupons) |
+| `/api/v1/payment/*` | `http://payment-service:5013` | `""` | Public (`/config`, `/webhook*`) / 🔒 Checkout & Refunds |
+| `/api/v1/inventory/*` | `http://inventory-service:5016` | `"/inventory"` | Public (`GET`) / 🔒 Admin/Vendor (`POST`, `PATCH`) |
 | `/api/v1/reservations/*` | `http://inventory-service:5016` | `"/reservations"` | 🔒 Protected |
+| `/api/v1/notifications/*` | `http://notification-service:5015` | `""` | 🔒 Protected |
+| `/api/v1/reviews/*` | `http://review-service:5017` | `""` | Public (`GET /product/*`) / 🔒 Create, Vote, Delete |
+| `/api/v1/ai/*` | `http://ai-service:5018` | `""` | Public (`agent/chat`, `support/policy/search`, `health`) / 🔒 (`support/chat`, `sessions`, Admin `audit-logs`) |
+| `/api/v1/returns/*`, `/api/v1/refunds/*` | `http://refund-service:5019` | `""` | 🔒 Protected (Admin for `review-queue`, `approve`, `reject`, `inspect`, `refund`) |
 
 ---
 
@@ -475,11 +483,12 @@ Manages user identity, bcrypt password hashing (10 salt rounds), and JWT generat
 #### API Endpoints
 | Method | Endpoint | Auth | Description | Status Code |
 | :--- | :--- | :---: | :--- | :---: |
-| `POST` | `/api/v1/signup` | Public | Register a new user | `201 Created` |
-| `POST` | `/api/v1/login` | Public | Authenticate user and receive JWT | `200 OK` |
+| `POST` | `/api/v1/signup` | Public | Register a `customer` or `vendor` user (self-signup as `admin` is blocked with `403`) | `201 Created` |
+| `POST` | `/api/v1/signin` (`/login`) | Public | Authenticate user and receive JWT | `200 OK` |
+| `GET` | `/api/v1/profile` | Token | Fetch authenticated user claims | `200 OK` / `401` |
 | `GET` | `/api/v1/isAuthenticated` | Token | Verify token authenticity and claims | `200 OK` / `401` |
-| `PATCH` | `/api/v1/user/:id` | Token | Update user profile | `200 OK` |
-| `DELETE` | `/api/v1/user/:id` | Token | Delete user account | `200 OK` |
+| `PATCH` | `/api/v1/user/:id` | Owner / Admin | Update user profile (allowlisted fields only) | `200 OK` |
+| `DELETE` | `/api/v1/user/:id` | Owner / Admin | Delete user account | `200 OK` |
 
 ---
 
@@ -496,8 +505,11 @@ Manages the product catalog, categorizations, pricing, and full-text search.
   category:    { type: String, required: true, index: true },
   brand:       { type: String, trim: true },
   images:      [{ type: String }],
-  rating:      { type: Number, default: 0, min: 0, max: 5 },
-  numReviews:  { type: Number, default: 0 }
+  rating:           { type: Number, default: 0, min: 0, max: 5 },
+  numReviews:       { type: Number, default: 0 },
+  isReturnable:     { type: Boolean, default: true },
+  returnWindowDays: { type: Number, default: 7, min: 0 },
+  finalSale:        { type: Boolean, default: false }
 }
 // Indexes: { name: "text", description: "text" }
 ```
@@ -663,21 +675,21 @@ Follow this complete step-by-step sequence through the API Gateway (`http://loca
 
 ### 1. Register & Authenticate User
 ```bash
-# 1. Sign up admin user
+# 1. Sign up vendor user (vendor role can create catalog/stock and test customer cart/orders; self-admin signup is blocked for security)
 curl -X POST http://localhost:5014/api/v1/auth/signup \
   -H "Content-Type: application/json" \
   -d '{
-    "userName": "Krishu Admin",
-    "email": "admin@ecommerce.com",
+    "name": "Krishu Vendor",
+    "email": "vendor@ecommerce.com",
     "password": "Password123!",
-    "role": "admin"
+    "role": "vendor"
   }'
 
-# 2. Login to obtain JWT
-TOKEN=$(curl -s -X POST http://localhost:5014/api/v1/auth/login \
+# 2. Sign in to obtain JWT
+TOKEN=$(curl -s -X POST http://localhost:5014/api/v1/auth/signin \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "admin@ecommerce.com",
+    "email": "vendor@ecommerce.com",
     "password": "Password123!"
   }' | jq -r '.data.token')
 
@@ -780,17 +792,20 @@ The entire microservice ecosystem, along with MongoDB databases and the RabbitMQ
 git clone --recurse-submodules https://github.com/krishu2814/Ecommerce-Website.git
 cd Ecommerce-Website
 
-# 2. Start all microservices in detached mode with build
+# 2A. Start all microservices with MongoDB Atlas (.env files)
 docker compose up -d --build
 
+# 2B. Or start completely locally with bundled MongoDB container (14 containers, zero external DB dependency)
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
+
 # 3. View real-time aggregated logs
-docker compose logs -f
+docker compose -f docker-compose.yml -f docker-compose.local.yml logs -f
 
 # 4. Check status and health of all containers
-docker compose ps
+docker compose -f docker-compose.yml -f docker-compose.local.yml ps
 
-# 5. Stop and tear down all containers and networks
-docker compose down
+# 5. Stop and tear down containers
+docker compose -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
 ### Startup Coordination & Health Checks
@@ -1003,12 +1018,12 @@ Refund-Service (:5019) — RefundPolicyEngine (Defense-in-Depth)
    ├── Checks currency match (INR), strict < ₹500 cap, returnability/finalSale, COD, velocity (< 3/30d)
    ├── Fails safe to ESCALATED_TO_HUMAN on Product/Payment outage or gateway error
    │
-   ├──► AUTO_APPROVED      ──► Idempotent gateway refund ──► REFUND_PROCESSED
+   ├──► AUTO_APPROVED      ──► Idempotent gateway refund ──► REFUND_PROCESSED (Inventory restocks non-damaged items)
    ├──► ESCALATED_TO_HUMAN ──► Admin Review Queue (HITL) ──► REFUND_ESCALATED
    └──► DENIED             ──► Rejected with rule trace  ──► REFUND_DENIED
                                                                │
                                          RabbitMQ Consumers ───┘
-                             Order-Service • Payment-Service • Notification-Service
+                             Order-Service • Payment-Service • Inventory-Service • Notification-Service
 ```
 
 ### Support Agent Endpoints:
@@ -1023,7 +1038,7 @@ Run the standalone eval harness, test suite, and live Docker smoke test:
 node evals/run-support-eval.js
 npm test
 npm --prefix client run build
-node scripts/smoke-test-support-agent.js   # after: docker compose up -d --build
+node scripts/smoke-test-support-agent.js   # after: docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
 ```
 
 | Metric | Result | Target |
@@ -1034,18 +1049,19 @@ node scripts/smoke-test-support-agent.js   # after: docker compose up -d --build
 | Policy RAG Recall@3 (`POL-RET-001`–`POL-RET-009`) | `100.0% (9/9)` | `>= 90%` |
 | Hallucinated Citation Stripping (`POL-FAKE-999`) | `PASS` | `PASS` |
 | End-to-End Agent Cases (coupon, injection, IDOR, PII) | `4/4` | `4/4` |
-| Full Repository Unit & Security Test Suite | `110/110` | `100%` |
+| Full Repository Unit & Security Test Suite | `126/126` (`63 suites / 16 files`) | `100%` |
+| Live Docker Compose Smoke Test | `9/9 passed` | `9/9` |
 
 ---
 
 ## 💻 React 19 + Vite Modern Frontend Storefront (`client/`)
 
-A state-of-the-art, responsive, lightweight Single Page Application built with **React 19, Vite, and modern Vanilla CSS** connecting seamlessly through the **API Gateway** (`http://localhost:5014/api/v1`).
+A responsive Single Page Application built with **React 19, Vite, and accessible native `<dialog>` / CSS Custom Property theming** connecting through the **API Gateway** (`http://localhost:5014/api/v1`).
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │                 React + Vite Frontend (SPA)                 │
-│       (Catalog, Cart Drawer, Checkout, Orders, RMA, AI)     │
+│  (Catalog, Support Studio, Cart, Checkout, Orders, Ops UI)  │
 └──────────────────────────────┬──────────────────────────────┘
                                │ HTTP / JSON (Axios)
                                ▼
@@ -1059,14 +1075,14 @@ A state-of-the-art, responsive, lightweight Single Page Application built with *
 ```
 
 ### 🌟 Key Frontend Features:
-1. **Interactive Product Catalog**: Real-time search with debounce, category pills, price range slider, star rating filters, and live warehouse inventory stock badges (`In Stock`, `Low Stock`, `Out of Stock`).
-2. **Product Details & Customer Reviews**: Live stock check, rating distribution charts, verified purchase badges, helpful voting buttons, and review submission form.
-3. **Slide-Over Shopping Cart Drawer**: Instant item quantity adjustments, coupon code applicator (`SAVE20`, `FLAT50`), live tax/shipping calculations.
-4. **Multi-Step Checkout & Saga Simulation**: Address collection, payment method selection (`Card`, `UPI`, `Net Banking`, `COD`), and a **Saga Failure Demo Toggle** to observe distributed transaction compensation in real time.
-5. **Real-Time Order Tracking**: 4-stage visual order tracking stepper (`Placed` ➔ `Confirmed` ➔ `Shipped` ➔ `Delivered`) and order cancellation.
-6. **Return Merchandise Authorization (RMA) Portal**: Submit return requests, schedule courier pickup, track warehouse inspection, and preview printable PDF shipping labels.
-7. **Floating AI ReAct Shopping Assistant Widget**: Chat with the autonomous AI agent, view multi-step reasoning thoughts, and interact with embedded product cards.
-8. **Admin & Vendor Control Room**: Monitor 11-microservice operational status, manage returns inspection desk, and create promotional coupons.
+1. **Carbon Noir & Warm Alabaster Themes**: High-contrast dark (`#090a0e` + Electric Mint `#1fe39b` + Signal Coral `#ff5e3a`) and light (`#f5f3ed` + Forest Emerald + Vermilion) themes with `Space Grotesk` / `JetBrains Mono` typography and native `<dialog>` drawers/modals.
+2. **Policy-Grounded Support & Policy Studio (`#/support-studio`)**: Interactive Support Agent workspace with starter scenarios, clickable policy citations (`POL-RET-*`), deterministic guardrail evaluator (`POST /returns/agent-evaluate`), and public Hybrid RAG Rulebook search.
+3. **Interactive Product Catalog (`₹` INR)**: Bento hero, live search, category pills, rating filters, **"Fast-Track Refund (< ₹500)"** toggle & card badges, Final Sale policy indicators, and live warehouse stock checks.
+4. **Live Notification Drawer & Shopping Bag**: Header bell inbox synced with `Notification-Service` (`GET /notifications/my-notifications`), slide-over bag drawer, coupon validation (`SAVE20`), and INR GST/shipping math.
+5. **Multi-Step Checkout & Saga Simulation**: Address validation, Stripe / Razorpay UPI / NetBanking / COD flows, and **Saga Failure Demo Toggle** for live rollback compensation.
+6. **Real-Time Orders & RMA Returns Portal**: 4-stage tracking stepper, 7-day refund eligibility hints, Policy Guardrail vs Courier RMA request workflows, pickup scheduler, and printable shipping labels.
+7. **AI Copilot Side Drawer**: Switch between **Support & Refunds** and **Shopping Agent**, view tool-call reasoning & rule checklists, and load/delete persisted chat sessions.
+8. **Admin Ops & Governance Console (`#/dashboard`)**: HITL Escalation Review Queue (`approve` / `reject`), searchable **PII-Redacted AI Decision Audit Logs table (`GET /ai/support/audit-logs`)**, live Warehouse RMA Inspection Desk, Product Publisher, and Coupon Creator.
 
 ### 🚀 Running the Frontend:
 ```bash
@@ -1076,7 +1092,7 @@ npm run client
 # Or directly in client directory:
 cd client && npm run dev
 ```
-Open **[http://localhost:3000](http://localhost:3000)** in your browser!
+Open **[http://localhost:3000](http://localhost:3000)** (or `http://localhost:3001` if port `3000` is busy) in your browser!
 
 ---
 
@@ -1092,11 +1108,11 @@ Open **[http://localhost:3000](http://localhost:3000)** in your browser!
 - [x] **Review Microservice (9th Service)**: Customer review management, star ratings, verified purchase tags, helpfulness votes, and product review aggregations.
 - [x] **AI Shopping Agent Service (10th Service)**: Multi-step ReAct agent using tool calling to search products, verify stock, and provide conversational shopping recommendations.
 - [x] **Return & Refund RMA Microservice (11th Service)**: Complete return lifecycle state machine, shipping label generator, courier pickup scheduler, inspection desk, and fail-closed idempotent gateway refunds.
-- [x] **Auth, Ownership (IDOR) & RBAC Hardening**: Owner/admin enforcement across Order, Payment, Refund, and Notification services; timing-safe internal header validation; read-only tool allowlist on `/ai/tools/execute`.
-- [x] **Closed Refund Saga**: `Order-Service`, `Payment-Service` (with retry/DLQ), and `Notification-Service` consume `REFUND_PROCESSED`, `REFUND_ESCALATED`, `REFUND_DENIED`, `RETURN_REQUESTED`, and `ORDER_DELIVERED` idempotently.
-- [x] **Policy-Grounded Support & Refund Agent (RAG + Guardrails + HITL)**: Hybrid BM25/vector policy RAG with strict citation verification, deterministic `RefundPolicyEngine`, PII redaction, `AgentDecisionLog` audit trail, live Admin AI Escalation Queue UI, and automated eval harness (`100%` guardrail block rate, `0` false auto-approvals).
-- [x] **Lightweight React 19 + Vite Storefront**: Production-ready modern frontend with Dark Sapphire theme, cart drawer, checkout, orders, returns, AI Shopping/Support Assistant modal, and live Admin Escalation Queue.
-- [ ] **Observability**: Integrate Prometheus, Grafana, OpenTelemetry, and Jaeger for centralized metrics and latency telemetry.
+- [x] **Auth, Ownership (IDOR) & RBAC Hardening**: Owner/admin enforcement across Order, Payment, Refund, Product, Cart, Coupon, Review, and Notification services; timing-safe webhook & internal header validation; read-only tool allowlist on `/ai/tools/execute`.
+- [x] **Closed Refund Saga & Non-Damaged Restock**: `Order-Service`, `Payment-Service` (with retry/DLQ), `Inventory-Service` (idempotent restock for non-damaged items), and `Notification-Service` consume refund events idempotently.
+- [x] **Policy-Grounded Support & Refund Agent (RAG + Guardrails + HITL)**: Hybrid BM25/vector policy RAG with strict citation verification, deterministic `RefundPolicyEngine`, PII redaction, `AgentDecisionLog` audit trail, Prometheus `/metrics`, live Admin AI Escalation Queue UI, and automated eval harness (`100%` guardrail block rate, `0` false auto-approvals).
+- [x] **Redesigned React 19 + Vite Storefront**: Carbon Noir / Warm Alabaster themes, `#/support-studio`, Notification Drawer, PII-redacted AI Audit Log table, Warehouse RMA Desk, and native `<dialog>` accessibility.
+- [ ] **Full Stack Observability**: Wire Prometheus `/metrics` scraping into Grafana, OpenTelemetry, and Jaeger across all 11 services.
 - [ ] **Kubernetes (K8s) Deployment**: Package services into Helm charts with Horizontal Pod Autoscaling (HPA) and Ingress routing.
 
 ---
