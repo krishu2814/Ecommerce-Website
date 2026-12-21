@@ -37,6 +37,7 @@ const ProductDetailPage = ({ product, onBack, onAskAI }) => {
     toggleCompare,
     hasRestockAlert,
     subscribeRestockAlert,
+    unsubscribeRestockAlert,
   } = useCustomerPrefs();
 
   const titleInputId = useId();
@@ -322,13 +323,15 @@ const ProductDetailPage = ({ product, onBack, onAskAI }) => {
             {isOutOfStock ? (
               <button
                 type="button"
-                disabled={restockSubscribed}
-                onClick={() => subscribeRestockAlert(product)}
+                aria-pressed={restockSubscribed}
+                onClick={() =>
+                  restockSubscribed ? unsubscribeRestockAlert(product) : subscribeRestockAlert(product)
+                }
                 className={`btn btn-lg ${restockSubscribed ? 'btn-secondary' : 'btn-coral'}`}
                 style={{ flex: 1, minWidth: '220px' }}
               >
                 <BellRing size={17} aria-hidden="true" />
-                {restockSubscribed ? 'Restock Alert Active' : 'Notify Me When Back in Stock'}
+                {restockSubscribed ? 'Restock Alert Active (Unsubscribe)' : 'Notify Me When Back in Stock'}
               </button>
             ) : (
               <button
