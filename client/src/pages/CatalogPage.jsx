@@ -9,9 +9,12 @@ import {
   Zap,
   ArrowRight,
   Database,
+  Scale,
+  Heart,
 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 import api from '../services/api';
+import { useCustomerPrefs } from '../context/CustomerPrefsContext';
 import { formatCurrency } from '../utils/currency';
 
 const DEFAULT_PRODUCTS = [
@@ -136,6 +139,9 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
   const sortSelectId = useId();
   const inStockId = useId();
   const fastTrackId = useId();
+  const wishlistFilterId = useId();
+
+  const { isWishlisted, wishlistIds, compareItems, setIsCompareOpen, clearCompare } = useCustomerPrefs();
 
   const [products, setProducts] = useState(DEFAULT_PRODUCTS);
   const [dataSource, setDataSource] = useState('preview'); // 'live-db' | 'preview'
@@ -144,6 +150,7 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
   const [minRating, setMinRating] = useState(0);
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [onlyFastTrack, setOnlyFastTrack] = useState(false);
+  const [onlyWishlisted, setOnlyWishlisted] = useState(false);
   const [sortBy, setSortBy] = useState('recommended');
   const [loading, setLoading] = useState(false);
 
@@ -234,6 +241,10 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
         return false;
       }
 
+      if (onlyWishlisted && !isWishlisted(p._id || p.id)) {
+        return false;
+      }
+
       return true;
     })
     .sort((a, b) => {
@@ -249,6 +260,7 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
     setMinRating(0);
     setOnlyInStock(false);
     setOnlyFastTrack(false);
+    setOnlyWishlisted(false);
     setSortBy('recommended');
   };
 
@@ -458,6 +470,20 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
               />
               <span>Fast-Track Refund (&lt; ₹500)</span>
             </label>
+
+            <label htmlFor={wishlistFilterId} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input
+                id={wishlistFilterId}
+                type="checkbox"
+                checked={onlyWishlisted}
+                onChange={(e) => setOnlyWishlisted(e.target.checked)}
+                style={{ width: '16px', height: '16px' }}
+              />
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Heart size={13} color="var(--accent-coral)" aria-hidden="true" />
+                Saved Wishlist ({wishlistIds.length})
+              </span>
+            </label>
           </div>
         </aside>
 
@@ -522,6 +548,42 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
           )}
         </section>
       </div>
+
+      {/* Floating Compare Tray */}
+      {compareItems.length > 0 && (
+        <div
+          className="surface-elevated animate-enter"
+          style={{
+            position: 'sticky',
+            bottom: '18px',
+            zIndex: 700,
+            padding: '12px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <Scale size={18} color="var(--accent-primary)" aria-hidden="true" />
+            <strong style={{ fontSize: '0.9rem' }}>Compare Tray ({compareItems.length}/3):</strong>
+            {compareItems.map((item) => (
+              <span key={item._id || item.id} className="badge badge-neutral">
+                {item.name || item.title}
+              </span>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" onClick={clearCompare} className="btn btn-ghost btn-sm">
+              Clear
+            </button>
+            <button type="button" onClick={() => setIsCompareOpen(true)} className="btn btn-primary btn-sm">
+              Compare Side-by-Side
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

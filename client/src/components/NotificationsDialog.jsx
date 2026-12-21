@@ -1,56 +1,98 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Bell, X, RefreshCw, Mail, CheckCircle2, AlertTriangle, ShieldAlert, Package } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Bell, X, RefreshCw, Mail, CheckCircle2, AlertTriangle, ShieldAlert, Package, Radio } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { useDialogModal } from '../hooks/useDialogModal';
 import { formatDate } from '../utils/currency';
 
 const TYPE_META = {
-  REFUND_PROCESSED: { cls: 'badge-success', icon: CheckCircle2, label: 'Refund Processed' },
-  REFUND_ESCALATED: { cls: 'badge-warning', icon: ShieldAlert, label: 'Escalated to Review' },
-  REFUND_DENIED: { cls: 'badge-danger', icon: AlertTriangle, label: 'Refund Denied' },
-  ORDER_CONFIRMED: { cls: 'badge-success', icon: Package, label: 'Order Confirmed' },
-  ORDER_DELIVERED: { cls: 'badge-info', icon: Package, label: 'Order Delivered' },
-  RETURN_REQUESTED: { cls: 'badge-info', icon: Mail, label: 'Return Requested' },
-  PAYMENT_FAILED: { cls: 'badge-danger', icon: AlertTriangle, label: 'Payment Failed' },
+  REFUND_PROCESSED: { cls: 'badge-success', icon: CheckCircle2, label: 'Refund Processed', toastType: 'success' },
+  REFUND_ESCALATED: { cls: 'badge-warning', icon: ShieldAlert, label: 'Escalated to Review', toastType: 'warning' },
+  REFUND_DENIED: { cls: 'badge-danger', icon: AlertTriangle, label: 'Refund Denied', toastType: 'error' },
+  ORDER_CONFIRMED: { cls: 'badge-success', icon: Package, label: 'Order Confirmed', toastType: 'success' },
+  ORDER_DELIVERED: { cls: 'badge-info', icon: Package, label: 'Order Delivered', toastType: 'info' },
+  RETURN_REQUESTED: { cls: 'badge-info', icon: Mail, label: 'Return Requested', toastType: 'info' },
+  PAYMENT_FAILED: { cls: 'badge-danger', icon: AlertTriangle, label: 'Payment Failed', toastType: 'error' },
 };
 
 const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
   const { isAuthenticated, openAuthModal } = useAuth();
+  const { addToast } = useToast();
   const dialogRef = useDialogModal(isOpen, onClose, { lightDismiss: true });
 
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const seenIdsRef = useRef(new Set());
+  const initializedRef = useRef(false);
 
-  const fetchNotifications = useCallback(async () => {
-    if (!isAuthenticated) {
-      setNotifications([]);
-      onCountUpdate?.(0);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const res = await api.get('/notifications/my-notifications');
-      const list = Array.isArray(res.data?.data) ? res.data.data : [];
-      setNotifications(list);
-      onCountUpdate?.(list.length);
-    } catch (err) {
-      setError(err?.response?.data?.message || 'Unable to load event notifications from Notification-Service.');
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, onCountUpdate]);
+  const fetchNotifications = useCallback(
+    async ({ notifyNew = false, showSpinner = false } = {}) => {
+      if (!isAuthenticated) {
+        setNotifications([]);
+        seenIdsRef.current = new Set();
+        initializedRef.current = false;
+        onCountUpdate?.(0);
+        return;
+      }
 
+      if (showSpinner) setLoading(true);
+      setError('');
+
+      try {
+        const res = await api.get('/notifications/my-notifications');
+        const list = Array.isArray(res.data?.data) ? res.data.data : [];
+
+        if (notifyNew && initializedRef.current) {
+          const fresh = list.filter((n) => n._id && !seenIdsRef.current.has(n._id));
+          for (const item of fresh.slice(0, 2)) {
+            const meta = TYPE_META[item.type] || { toastType: 'info' };
+            addToast(`Notification: ${item.subject}`, meta.toastType, 5000);
+          }
+        }
+
+        list.forEach((n) => {
+          if (n._id) seenIdsRef.current.add(n._id);
+        });
+        initializedRef.current = true;
+        setNotifications(list);
+        onCountUpdate?.(list.length);
+      } catch (err) {
+        if (showSpinner) {
+          setError(err?.response?.data?.message || 'Unable to load event notifications from Notification-Service.');
+        }
+      } finally {
+        if (showSpinner) setLoading(false);
+      }
+    },
+    [isAuthenticated, onCountUpdate, addToast]
+  );
+
+  // Initial fetch & drawer open refresh
   useEffect(() => {
     if (isAuthenticated) {
-      fetchNotifications();
+      fetchNotifications({ notifyNew: false, showSpinner: isOpen });
     } else {
       setNotifications([]);
+      seenIdsRef.current = new Set();
+      initializedRef.current = false;
       onCountUpdate?.(0);
     }
   }, [isAuthenticated, isOpen, fetchNotifications, onCountUpdate]);
+
+  // Visibility-aware background poll every 18s for live RabbitMQ notification arrival
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications({ notifyNew: true, showSpinner: false });
+      }
+    }, 18000);
+
+    return () => clearInterval(timer);
+  }, [isAuthenticated, fetchNotifications]);
 
   return (
     <dialog
@@ -75,7 +117,8 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
             <h1 id="notifications-dialog-title" style={{ fontSize: '1.1rem' }}>
               Event Notifications
             </h1>
-            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Radio size={11} color="var(--success)" aria-hidden="true" />
               Live RabbitMQ feed from Notification-Service
             </p>
           </div>
@@ -85,7 +128,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
           {isAuthenticated && (
             <button
               type="button"
-              onClick={fetchNotifications}
+              onClick={() => fetchNotifications({ notifyNew: false, showSpinner: true })}
               className="btn btn-ghost btn-sm"
               disabled={loading}
               aria-label="Refresh notifications"
@@ -110,7 +153,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
             <Bell size={34} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} aria-hidden="true" />
             <h2 style={{ fontSize: '1rem', marginBottom: '6px' }}>Sign in to view notifications</h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Track real-time RabbitMQ emails &amp; alerts for order confirmation, delivery, and refund guardrails.
+              Receive real-time alerts for order confirmation, delivery, and policy-grounded refund decisions.
             </p>
             <button
               type="button"
@@ -135,7 +178,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
           <div className="surface-card" style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
             <Mail size={32} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} aria-hidden="true" />
             <p style={{ fontSize: '0.88rem' }}>
-              No notifications yet. Place an order or submit a refund request to see event-driven alerts arrive here.
+              No notifications yet. Place an order or submit a refund request to see live alerts appear here automatically.
             </p>
           </div>
         ) : (

@@ -3,6 +3,7 @@ import { ToastProvider } from './context/ToastContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { CustomerPrefsProvider } from './context/CustomerPrefsContext';
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -10,6 +11,7 @@ import CartDrawer from './components/CartDrawer';
 import Toast from './components/Toast';
 import AuthModal from './components/AuthModal';
 import AIAssistantModal from './components/AIAssistantModal';
+import CompareDialog from './components/CompareDialog';
 
 import CatalogPage from './pages/CatalogPage';
 import ProductDetailPage from './pages/ProductDetailPage';
@@ -53,6 +55,12 @@ const AppContent = () => {
   const [supportOrderId, setSupportOrderId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAIOpen, setIsAIOpen] = useState(false);
+  const [aiInitialState, setAiInitialState] = useState(null);
+
+  const openAIWithContext = (prompt = '', mode = 'shopping') => {
+    setAiInitialState(prompt ? { prompt, mode, ts: Date.now() } : null);
+    setIsAIOpen(true);
+  };
 
   const navigateTo = (page) => {
     const next = VALID_PAGES.has(page) ? page : 'catalog';
@@ -106,7 +114,7 @@ const AppContent = () => {
         onNavigate={navigateTo}
         onSearch={setSearchQuery}
         searchQuery={searchQuery}
-        onOpenAI={() => setIsAIOpen(true)}
+        onOpenAI={() => openAIWithContext('', 'support')}
       />
 
       <main id="main-content" tabIndex={-1} className="main-content">
@@ -114,7 +122,7 @@ const AppContent = () => {
           <CatalogPage
             onSelectProduct={handleSelectProduct}
             searchQuery={searchQuery}
-            onOpenAI={() => setIsAIOpen(true)}
+            onOpenAI={() => openAIWithContext('', 'shopping')}
             onNavigate={navigateTo}
           />
         )}
@@ -130,6 +138,7 @@ const AppContent = () => {
           <ProductDetailPage
             product={selectedProduct}
             onBack={() => navigateTo('catalog')}
+            onAskAI={(prompt, mode = 'shopping') => openAIWithContext(prompt, mode)}
           />
         )}
 
@@ -160,9 +169,14 @@ const AppContent = () => {
 
       <CartDrawer onNavigateToCheckout={() => navigateTo('checkout')} />
 
+      <CompareDialog
+        onAskAICompare={(prompt) => openAIWithContext(prompt, 'shopping')}
+      />
+
       <AIAssistantModal
         isOpen={isAIOpen}
         onClose={() => setIsAIOpen(false)}
+        initialContext={aiInitialState}
         onOpenSupportStudio={() => navigateTo('support-studio')}
       />
 
@@ -179,7 +193,9 @@ function App() {
       <ThemeProvider>
         <AuthProvider>
           <CartProvider>
-            <AppContent />
+            <CustomerPrefsProvider>
+              <AppContent />
+            </CustomerPrefsProvider>
           </CartProvider>
         </AuthProvider>
       </ThemeProvider>

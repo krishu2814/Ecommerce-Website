@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
-import { Plus, Check, ShieldCheck, Ban, Eye } from 'lucide-react';
+import { Plus, Check, ShieldCheck, Ban, Eye, Heart, Scale } from 'lucide-react';
 import StarRating from './StarRating';
 import { useCart } from '../context/CartContext';
+import { useCustomerPrefs } from '../context/CustomerPrefsContext';
 import { formatCurrency } from '../utils/currency';
 
 const ProductCard = ({ product, onSelect }) => {
   const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist, isCompared, toggleCompare } = useCustomerPrefs();
   const [isAdded, setIsAdded] = useState(false);
+
+  const wishlisted = isWishlisted(product);
+  const compared = isCompared(product);
 
   const stock = product.stock !== undefined ? product.stock : 25;
   const isOutOfStock = stock <= 0;
@@ -116,6 +121,31 @@ const ProductCard = ({ product, onSelect }) => {
               {product.returnWindowDays || 7}-Day Return Policy
             </span>
           )}
+
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <button
+              type="button"
+              aria-pressed={wishlisted}
+              aria-label={wishlisted ? `Remove ${title} from wishlist` : `Save ${title} to wishlist`}
+              title={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              onClick={() => toggleWishlist(product)}
+              className={`btn btn-sm ${wishlisted ? 'btn-coral' : 'btn-ghost'}`}
+              style={{ width: '28px', minHeight: '28px', padding: 0 }}
+            >
+              <Heart size={13} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-pressed={compared}
+              aria-label={compared ? `Remove ${title} from compare` : `Compare ${title}`}
+              title={compared ? 'In comparison tray' : 'Add to compare (max 3)'}
+              onClick={() => toggleCompare(product)}
+              className={`btn btn-sm ${compared ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ width: '28px', minHeight: '28px', padding: 0 }}
+            >
+              <Scale size={13} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <h3 style={{ fontSize: '0.98rem', lineHeight: 1.32, minHeight: '2.6em' }}>

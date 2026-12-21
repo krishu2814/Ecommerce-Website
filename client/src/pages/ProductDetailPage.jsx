@@ -13,21 +13,36 @@ import {
   Minus,
   Plus,
   Ban,
+  Heart,
+  Scale,
+  BellRing,
+  Sparkles,
 } from 'lucide-react';
 import StarRating from '../components/StarRating';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useCustomerPrefs } from '../context/CustomerPrefsContext';
 import api from '../services/api';
 import { formatCurrency, formatDate } from '../utils/currency';
 
-const ProductDetailPage = ({ product, onBack }) => {
+const ProductDetailPage = ({ product, onBack, onAskAI }) => {
   const { addToCart } = useCart();
   const { user, isAuthenticated, openAuthModal } = useAuth();
   const { addToast } = useToast();
+  const {
+    isWishlisted,
+    toggleWishlist,
+    isCompared,
+    toggleCompare,
+    hasRestockAlert,
+    subscribeRestockAlert,
+  } = useCustomerPrefs();
 
   const titleInputId = useId();
   const commentInputId = useId();
+  const askInputId = useId();
+  const [questionText, setQuestionText] = useState('');
 
   const [quantity, setQuantity] = useState(1);
   const [liveStock, setLiveStock] = useState(product?.stock !== undefined ? product.stock : 25);
@@ -172,6 +187,9 @@ const ProductDetailPage = ({ product, onBack }) => {
   const isLowStock = liveStock > 0 && liveStock <= 5;
   const isNonReturnable = product.finalSale || product.isReturnable === false;
   const isFastTrack = !isNonReturnable && Number(product.price) < 500;
+  const wishlisted = isWishlisted(product);
+  const compared = isCompared(product);
+  const restockSubscribed = hasRestockAlert(productId);
   const currentUserId = user?.id || user?.userId || user?._id;
   const image =
     product.image ||
@@ -265,60 +283,155 @@ const ProductDetailPage = ({ product, onBack }) => {
             </div>
           </div>
 
-          {/* Quantity & Add */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', paddingTop: '6px' }}>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-medium)',
-                borderRadius: 'var(--radius-md)',
-                padding: '4px 8px',
-              }}
-            >
+          {/* Quantity, Add, Wishlist, Compare & Restock Alert */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', paddingTop: '6px' }}>
+            {!isOutOfStock && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-medium)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '4px 8px',
+                }}
+              >
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: '32px', padding: 0 }}
+                >
+                  <Minus size={14} aria-hidden="true" />
+                </button>
+                <span className="mono" style={{ minWidth: '24px', textAlign: 'center', fontWeight: 700 }}>{quantity}</span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  onClick={() => setQuantity((q) => Math.min(Math.max(1, liveStock), q + 1))}
+                  className="btn btn-ghost btn-sm"
+                  style={{ width: '32px', padding: 0 }}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {isOutOfStock ? (
               <button
                 type="button"
-                aria-label="Decrease quantity"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                className="btn btn-ghost btn-sm"
-                style={{ width: '32px', padding: 0 }}
+                disabled={restockSubscribed}
+                onClick={() => subscribeRestockAlert(product)}
+                className={`btn btn-lg ${restockSubscribed ? 'btn-secondary' : 'btn-coral'}`}
+                style={{ flex: 1, minWidth: '220px' }}
               >
-                <Minus size={14} aria-hidden="true" />
+                <BellRing size={17} aria-hidden="true" />
+                {restockSubscribed ? 'Restock Alert Active' : 'Notify Me When Back in Stock'}
               </button>
-              <span className="mono" style={{ minWidth: '24px', textAlign: 'center', fontWeight: 700 }}>{quantity}</span>
+            ) : (
               <button
                 type="button"
-                aria-label="Increase quantity"
-                onClick={() => setQuantity((q) => Math.min(Math.max(1, liveStock), q + 1))}
-                className="btn btn-ghost btn-sm"
-                style={{ width: '32px', padding: 0 }}
+                onClick={handleAddToCart}
+                className={`btn btn-lg ${isAdded ? 'btn-secondary' : 'btn-primary'}`}
+                style={{ flex: 1, minWidth: '200px' }}
               >
-                <Plus size={14} aria-hidden="true" />
+                {isAdded ? (
+                  <>
+                    <Check size={18} color="var(--success)" aria-hidden="true" /> Added to Cart
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag size={18} aria-hidden="true" /> Add to Cart
+                  </>
+                )}
               </button>
-            </div>
+            )}
 
             <button
               type="button"
-              onClick={handleAddToCart}
-              disabled={isOutOfStock}
-              className={`btn btn-lg ${isAdded ? 'btn-secondary' : 'btn-primary'}`}
-              style={{ flex: 1, minWidth: '200px' }}
+              aria-pressed={wishlisted}
+              onClick={() => toggleWishlist(product)}
+              className={`btn btn-lg ${wishlisted ? 'btn-coral' : 'btn-secondary'}`}
+              aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+              title={wishlisted ? 'Saved in wishlist' : 'Save to wishlist'}
             >
-              {isOutOfStock ? (
-                'Currently Out of Stock'
-              ) : isAdded ? (
-                <>
-                  <Check size={18} color="var(--success)" aria-hidden="true" /> Added to Cart
-                </>
-              ) : (
-                <>
-                  <ShoppingBag size={18} aria-hidden="true" /> Add to Cart
-                </>
-              )}
+              <Heart size={17} fill={wishlisted ? 'currentColor' : 'none'} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={compared}
+              onClick={() => toggleCompare(product)}
+              className={`btn btn-lg ${compared ? 'btn-primary' : 'btn-secondary'}`}
+              aria-label={compared ? 'Remove from comparison' : 'Compare product'}
+              title={compared ? 'Added to compare tray' : 'Compare'}
+            >
+              <Scale size={17} aria-hidden="true" />
             </button>
           </div>
+
+          {/* Inline Product AI Q&A Assistant Bar */}
+          {onAskAI && (
+            <div className="surface-card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.84rem', fontWeight: 700 }}>
+                <Sparkles size={15} color="var(--accent-coral)" aria-hidden="true" />
+                <span>Ask AI About This Item</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskAI(
+                      `What is the return & refund policy for "${product.name || product.title}" priced at ${formatCurrency(product.price, product.currency)} (${isNonReturnable ? 'finalSale' : `${product.returnWindowDays || 7} days`})?`,
+                      'support'
+                    )
+                  }
+                  className="btn btn-secondary btn-sm"
+                  style={{ fontSize: '0.74rem', borderRadius: 'var(--radius-full)' }}
+                >
+                  Check return &amp; refund policy
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAskAI(
+                      `Recommend similar ${product.category || ''} alternatives near ${formatCurrency(product.price, product.currency)}`,
+                      'shopping'
+                    )
+                  }
+                  className="btn btn-secondary btn-sm"
+                  style={{ fontSize: '0.74rem', borderRadius: 'var(--radius-full)' }}
+                >
+                  Compare alternatives
+                </button>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!questionText.trim()) return;
+                  onAskAI(`Regarding "${product.name || product.title}": ${questionText.trim()}`, 'shopping');
+                  setQuestionText('');
+                }}
+                style={{ display: 'flex', gap: '8px' }}
+              >
+                <label htmlFor={askInputId} className="visually-hidden">Ask a question about this product</label>
+                <input
+                  id={askInputId}
+                  type="text"
+                  placeholder="Ask about compatibility, durability, or shipping..."
+                  className="input-field"
+                  style={{ minHeight: '36px', fontSize: '0.82rem' }}
+                  value={questionText}
+                  onChange={(e) => setQuestionText(e.target.value)}
+                />
+                <button type="submit" className="btn btn-coral btn-sm" disabled={!questionText.trim()}>
+                  Ask AI
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       </section>
 

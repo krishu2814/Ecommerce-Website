@@ -20,8 +20,8 @@ import api from '../services/api';
 import { formatCurrency } from '../utils/currency';
 
 const CheckoutPage = ({ onBack, onOrderComplete }) => {
-  const { cartItems, subtotal, discountAmount, estimatedTax, shipping, finalTotal, coupon, clearCart } = useCart();
-  const { user } = useAuth();
+  const { cartItems, subtotal, discountAmount, estimatedTax, shipping, finalTotal, coupon, applyCoupon, clearCart } = useCart();
+  const { user, isAuthenticated } = useAuth();
   const { addToast } = useToast();
 
   const fullNameId = useId();
@@ -59,6 +59,7 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
   const [selectedBank, setSelectedBank] = useState('HDFC Bank');
 
   const [gatewayConfig, setGatewayConfig] = useState(null);
+  const [activeCoupons, setActiveCoupons] = useState([]);
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [orderResult, setOrderResult] = useState(null);
@@ -76,7 +77,16 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
           cod: { enabled: true, mode: 'STANDARD' },
         });
       });
-  }, []);
+
+    if (isAuthenticated) {
+      api
+        .get('/coupons')
+        .then((res) => {
+          setActiveCoupons(Array.isArray(res.data?.data) ? res.data.data : []);
+        })
+        .catch(() => {});
+    }
+  }, [isAuthenticated]);
 
   const handleAutofillStripe = () => {
     setPaymentMethod('card');
@@ -568,6 +578,47 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
               <span>Total Due</span>
               <span>{formatCurrency(finalTotal)}</span>
             </div>
+          </div>
+
+          {activeCoupons.length > 0 && !coupon && cartItems.length > 0 && (
+            <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-md)', background: 'var(--bg-tertiary)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                Available Coupons (1-Click Apply)
+              </span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {activeCoupons.slice(0, 4).map((c) => (
+                  <button
+                    key={c._id || c.code}
+                    type="button"
+                    onClick={() => applyCoupon(c.code)}
+                    className="btn btn-secondary btn-sm mono"
+                    style={{ fontSize: '0.7rem', borderRadius: 'var(--radius-full)' }}
+                  >
+                    {c.code} · {c.discountType === 'FLAT' ? `₹${c.discountValue}` : `${c.discountValue}%`} off
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Pre-Checkout Return & Policy Clarity */}
+          <div style={{ padding: '12px', borderRadius: 'var(--radius-md)', background: 'var(--bg-tertiary)', border: '1px solid var(--border-subtle)', fontSize: '0.77rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              <ShieldCheck size={14} color="var(--accent-primary)" aria-hidden="true" />
+              <span>Return Policy Readiness</span>
+            </div>
+            <div>
+              {paymentMethod === 'cod'
+                ? 'COD orders route refunds to manual review so UPI/bank payout details can be verified (POL-RET-006).'
+                : finalTotal < 500
+                  ? 'Qualifies for 7-day instant autonomous refund if returned damaged/defective (POL-RET-001).'
+                  : 'Items under ₹500 qualify for instant fast-track refund; claims ≥ ₹500 get 24h specialist review (POL-RET-002).'}
+            </div>
+            {discountAmount > 0 && subtotal > 0 && (
+              <div className="mono" style={{ fontSize: '0.71rem', color: 'var(--accent-primary)' }}>
+                POL-RET-007 Proration Ratio: {Math.round(((subtotal - discountAmount) / subtotal) * 100)}% of sticker price
+              </div>
+            )}
           </div>
 
           <button type="submit" disabled={processing || cartItems.length === 0} className="btn btn-primary btn-lg" style={{ width: '100%' }}>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import {
   RotateCcw,
   Calendar,
@@ -8,12 +8,25 @@ import {
   XCircle,
   CheckCircle2,
   BookOpen,
+  Minus,
+  Plus,
+  Calculator,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useDialogModal } from '../hooks/useDialogModal';
-import { formatCurrency, formatDate } from '../utils/currency';
+import { formatCurrency, formatDate, daysSince } from '../utils/currency';
+
+const buildSelectedItemState = (items = []) =>
+  (Array.isArray(items) ? items : []).map((item) => ({
+    productId: item.productId,
+    name: item.name,
+    price: Number(item.price || 0),
+    maxQuantity: Math.max(1, Number(item.quantity || 1)),
+    selectedQuantity: Math.max(1, Number(item.quantity || 1)),
+    checked: true,
+  }));
 
 const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
   const { isAuthenticated } = useAuth();
@@ -37,11 +50,13 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
   const labelDialogRef = useDialogModal(Boolean(selectedLabel), () => setSelectedLabel(null));
   const pickupDialogRef = useDialogModal(Boolean(schedulingReturnId), () => setSchedulingReturnId(null));
 
-  const [evaluationMode, setEvaluationMode] = useState('agent'); // 'agent' (/agent-evaluate) | 'standard' (/)
+  const [evaluationMode, setEvaluationMode] = useState('agent');
   const [orderId, setOrderId] = useState(preSelectedOrder?._id || '');
+  const [selectedItemsState, setSelectedItemsState] = useState(() =>
+    buildSelectedItemState(preSelectedOrder?.items)
+  );
   const [reasonCategory, setReasonCategory] = useState('DAMAGED');
   const [reason, setReason] = useState('Item seal broken on delivery; requesting refund.');
-  const [returnItems, setReturnItems] = useState(preSelectedOrder?.items || []);
   const [pickupAddress, setPickupAddress] = useState('142 Residency Road, Bengaluru, KA 560025');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastDecision, setLastDecision] = useState(null);
@@ -52,7 +67,7 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
   useEffect(() => {
     if (preSelectedOrder) {
       setOrderId(preSelectedOrder._id);
-      setReturnItems(preSelectedOrder.items || []);
+      setSelectedItemsState(buildSelectedItemState(preSelectedOrder.items));
       setActiveTab('create');
     }
   }, [preSelectedOrder]);
@@ -75,11 +90,96 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
         setMyOrders(orders);
         if (!preSelectedOrder && orders.length > 0) {
           setOrderId((prev) => prev || orders[0]._id);
-          setReturnItems((prev) => (prev.length > 0 ? prev : orders[0].items || []));
+          setSelectedItemsState((prev) =>
+            prev.length > 0 ? prev : buildSelectedItemState(orders[0].items)
+          );
         }
       })
       .finally(() => setLoading(false));
   }, [isAuthenticated, preSelectedOrder]);
+
+  const activeOrder = useMemo(
+    () => myOrders.find((o) => String(o._id) === String(orderId.trim())) || preSelectedOrder || null,
+    [myOrders, orderId, preSelectedOrder]
+  );
+
+  // Sync item picker whenever user switches order from order buttons
+  const selectOrder = (ord) => {
+    setOrderId(ord._id);
+    setSelectedItemsState(buildSelectedItemState(ord.items));
+  };
+
+  const toggleItemChecked = (productId) => {
+    setSelectedItemsState((prev) =>
+      prev.map((item) =>
+        String(item.productId) === String(productId) ? { ...item, checked: !item.checked } : item
+      )
+    );
+  };
+
+  const updateItemQty = (productId, delta) => {
+    setSelectedItemsState((prev) =>
+      prev.map((item) => {
+        if (String(item.productId) !== String(productId)) return item;
+        const nextQty = Math.min(item.maxQuantity, Math.max(1, item.selectedQuantity + delta));
+        return { ...item, selectedQuantity: nextQty, checked: true };
+      })
+    );
+  };
+
+  // Client-side educational proration preview (authoritative enforcement stays strictly in Refund-Service)
+  const estimatePreview = useMemo(() => {
+    const picked = selectedItemsState.filter((i) => i.checked && i.selectedQuantity > 0);
+    const grossSelected = picked.reduce((s, i) => s + i.price * i.selectedQuantity, 0);
+    const orderGross = activeOrder?.originalAmount ||
+      (activeOrder?.items || []).reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 1), 0) ||
+      grossSelected;
+    const netPaid = activeOrder?.totalAmount ?? grossSelected;
+    const prorationRatio = orderGross > 0 ? Math.min(1, Number(netPaid) / Number(orderGross)) : 1;
+    const proratedAmount = Math.min(Number(netPaid), Math.round(grossSelected * prorationRatio * 100) / 100);
+
+    const isCOD = String(activeOrder?.paymentMethod || '').toUpperCase() === 'COD';
+    const orderStatus = String(activeOrder?.orderStatus || activeOrder?.status || '').toUpperCase();
+    const deliveryAge = daysSince(activeOrder?.deliveredAt);
+    const clearReason = ['DAMAGED', 'DEFECTIVE', 'WRONG_ITEM', 'MISSING_PARTS'].includes(reasonCategory);
+
+    let routeHint = 'Evaluated on server by RefundPolicyEngine';
+    let hintBadge = 'badge-info';
+
+    if (activeOrder) {
+      if (orderStatus !== 'DELIVERED') {
+        routeHint = `Order is ${orderStatus || 'PENDING'} (requires DELIVERED; CONFIRMED escalates to review)`;
+        hintBadge = 'badge-warning';
+      } else if (deliveryAge !== null && deliveryAge > 30) {
+        routeHint = `Delivered ${deliveryAge}d ago (> 30-day window -> likely DENIED, POL-RET-005)`;
+        hintBadge = 'badge-danger';
+      } else if (isCOD) {
+        routeHint = 'COD order routes to 24h human payout verification (POL-RET-006)';
+        hintBadge = 'badge-warning';
+      } else if (deliveryAge !== null && deliveryAge > 7) {
+        routeHint = `Delivered ${deliveryAge}d ago (8–30d window -> Human Review Queue, POL-RET-005)`;
+        hintBadge = 'badge-warning';
+      } else if (!clearReason) {
+        routeHint = 'Reason OTHER routes to Human Review Queue (POL-RET-009)';
+        hintBadge = 'badge-warning';
+      } else if (proratedAmount >= 500) {
+        routeHint = 'Estimated amount ≥ ₹500 routes to 24h Human Review Queue (POL-RET-002)';
+        hintBadge = 'badge-warning';
+      } else if (proratedAmount > 0) {
+        routeHint = 'Meets < ₹500 & ≤ 7-day prepaid criteria -> Auto-Approved candidate (POL-RET-001)';
+        hintBadge = 'badge-success';
+      }
+    }
+
+    return {
+      pickedCount: picked.length,
+      grossSelected,
+      prorationRatio,
+      proratedAmount,
+      routeHint,
+      hintBadge,
+    };
+  }, [selectedItemsState, activeOrder, reasonCategory]);
 
   const handleSubmitReturn = async (e) => {
     e.preventDefault();
@@ -88,25 +188,28 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
       return;
     }
 
+    const pickedItems = selectedItemsState
+      .filter((i) => i.checked && i.selectedQuantity > 0)
+      .map((i) => ({
+        productId: i.productId,
+        name: i.name,
+        price: i.price,
+        quantity: i.selectedQuantity,
+      }));
+
+    if (selectedItemsState.length > 0 && pickedItems.length === 0) {
+      addToast('Select at least one item and quantity to return.', 'warning');
+      return;
+    }
+
     setIsSubmitting(true);
     setLastDecision(null);
 
     try {
-      const selectedOrder = myOrders.find((o) => String(o._id) === String(orderId.trim()));
-      const itemsToSend =
-        returnItems.length > 0
-          ? returnItems
-          : (selectedOrder?.items || []).map((i) => ({
-              productId: i.productId,
-              name: i.name,
-              price: i.price,
-              quantity: i.quantity || 1,
-            }));
-
       if (evaluationMode === 'agent') {
         const res = await api.post('/returns/agent-evaluate', {
           orderId: orderId.trim(),
-          items: itemsToSend,
+          items: pickedItems,
           reasonCategory,
           reason: reason.trim(),
           pickupAddress: pickupAddress.trim(),
@@ -120,7 +223,7 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
       } else {
         const res = await api.post('/returns', {
           orderId: orderId.trim(),
-          items: itemsToSend,
+          items: pickedItems,
           reason: reason.trim(),
           pickupAddress: pickupAddress.trim(),
         });
@@ -178,7 +281,7 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
       case 'PENDING_HUMAN_REVIEW':
         return (
           <span className="badge badge-warning">
-            <ShieldAlert size={12} aria-hidden="true" /> Pending Human Review
+            <ShieldAlert size={12} aria-hidden="true" /> Human Review Queue (24h SLA)
           </span>
         );
       case 'REJECTED':
@@ -193,13 +296,72 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
     }
   };
 
+  const renderProgressStepper = (ret) => {
+    const isHitl = ret.status === 'PENDING_HUMAN_REVIEW' || Boolean(ret.policyDecision);
+    const steps = isHitl
+      ? [
+          { label: 'Submitted', done: true },
+          { label: 'Policy Guardrails', done: true },
+          {
+            label: ret.status === 'PENDING_HUMAN_REVIEW' ? 'Human Review' : 'Approved / Reviewed',
+            done: ret.status === 'REFUND_PROCESSED' || ret.status === 'REJECTED' || ret.status === 'PENDING_HUMAN_REVIEW',
+          },
+          { label: ret.status === 'REJECTED' ? 'Rejected' : 'Refund Credited', done: ret.status === 'REFUND_PROCESSED' || ret.status === 'REJECTED' },
+        ]
+      : [
+          { label: 'Requested', done: true },
+          { label: 'Pickup Scheduled', done: ret.status !== 'RETURN_REQUESTED' },
+          { label: 'QA Inspected', done: ret.status === 'ITEM_INSPECTED' || ret.status === 'REFUND_PROCESSED' },
+          { label: 'Refund Credited', done: ret.status === 'REFUND_PROCESSED' },
+        ];
+
+    return (
+      <div
+        style={{
+          background: 'var(--bg-tertiary)',
+          padding: '12px',
+          borderRadius: 'var(--radius-md)',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, 1fr)',
+          gap: '8px',
+        }}
+      >
+        {steps.map((st, idx) => (
+          <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', textAlign: 'center' }}>
+            <span
+              className="mono"
+              style={{
+                width: '22px',
+                height: '22px',
+                borderRadius: 'var(--radius-full)',
+                background: st.done ? 'var(--accent-primary)' : 'var(--bg-secondary)',
+                color: st.done ? 'var(--accent-primary-ink)' : 'var(--text-muted)',
+                border: '1px solid var(--border-subtle)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+              }}
+            >
+              {st.done ? '✓' : idx + 1}
+            </span>
+            <span style={{ fontSize: '0.72rem', fontWeight: st.done ? 600 : 400, color: st.done ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+              {st.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem' }}>Returns &amp; Deterministic Refund RMA</h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
-            Submit policy-checked autonomous refunds (&lt; ₹500 within 7 days) or manage courier pickups &amp; shipping labels.
+            Select specific items for partial prorated returns, preview policy routing (&lt; ₹500 within 7d), or schedule courier pickups.
           </p>
         </div>
 
@@ -265,6 +427,8 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
                   </div>
                 </div>
 
+                {renderProgressStepper(ret)}
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
                   <div>
                     <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
@@ -308,11 +472,11 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
           </div>
         )
       ) : (
-        <section className="surface-card" style={{ maxWidth: '680px', margin: '0 auto', width: '100%', padding: '28px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        <section className="surface-card" style={{ maxWidth: '720px', margin: '0 auto', width: '100%', padding: '28px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div>
-            <h2 style={{ fontSize: '1.25rem' }}>Submit Return or Policy-Checked Refund</h2>
+            <h2 style={{ fontSize: '1.25rem' }}>Submit Partial or Full Return</h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Choose <strong>Policy Guardrail Evaluation</strong> for instant rule verification (&lt; ₹500 within 7 days auto-approved; otherwise escalated with pre-drafted summary), or standard courier RMA pickup.
+              Pick individual items &amp; quantities to preview coupon-adjusted proration (<code className="mono">POL-RET-007</code>) before submitting.
             </p>
           </div>
 
@@ -332,22 +496,24 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
                 type="text"
                 required
                 spellCheck={false}
-                placeholder="Paste Order ID or pick below"
+                placeholder="Paste Order ID or pick an order below"
                 className="input-field mono"
                 value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setOrderId(val);
+                  const found = myOrders.find((o) => String(o._id) === String(val.trim()));
+                  if (found) setSelectedItemsState(buildSelectedItemState(found.items));
+                }}
               />
               {myOrders.length > 0 && (
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
-                  {myOrders.slice(0, 4).map((o) => (
+                  {myOrders.slice(0, 5).map((o) => (
                     <button
                       key={o._id}
                       type="button"
-                      onClick={() => {
-                        setOrderId(o._id);
-                        setReturnItems(o.items || []);
-                      }}
-                      className="btn btn-secondary btn-sm mono"
+                      onClick={() => selectOrder(o)}
+                      className={`btn btn-sm mono ${String(orderId) === String(o._id) ? 'btn-primary' : 'btn-secondary'}`}
                       style={{ fontSize: '0.72rem' }}
                     >
                       {String(o._id).slice(-8)} · {formatCurrency(o.totalAmount, o.currency)} ({o.orderStatus || o.status})
@@ -356,6 +522,94 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
                 </div>
               )}
             </div>
+
+            {/* Item & Quantity Partial Return Selector */}
+            {selectedItemsState.length > 0 && (
+              <fieldset style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <legend className="field-label" style={{ padding: '0 6px' }}>
+                  Select Items &amp; Quantities to Return
+                </legend>
+                {selectedItemsState.map((item) => (
+                  <div
+                    key={item.productId}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      flexWrap: 'wrap',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: item.checked ? 'var(--bg-tertiary)' : 'transparent',
+                    }}
+                  >
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flex: 1, minWidth: '180px' }}>
+                      <input
+                        type="checkbox"
+                        checked={item.checked}
+                        onChange={() => toggleItemChecked(item.productId)}
+                        style={{ width: '16px', height: '16px' }}
+                      />
+                      <div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>{item.name}</div>
+                        <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          {formatCurrency(item.price, activeOrder?.currency)} each · Ordered {item.maxQuantity}
+                        </div>
+                      </div>
+                    </label>
+
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        aria-label={`Decrease return quantity for ${item.name}`}
+                        disabled={!item.checked || item.selectedQuantity <= 1}
+                        onClick={() => updateItemQty(item.productId, -1)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '28px', minHeight: '28px', padding: 0 }}
+                      >
+                        <Minus size={12} aria-hidden="true" />
+                      </button>
+                      <span className="mono" style={{ minWidth: '22px', textAlign: 'center', fontWeight: 700, fontSize: '0.84rem' }}>
+                        {item.selectedQuantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Increase return quantity for ${item.name}`}
+                        disabled={!item.checked || item.selectedQuantity >= item.maxQuantity}
+                        onClick={() => updateItemQty(item.productId, 1)}
+                        className="btn btn-secondary btn-sm"
+                        style={{ width: '28px', minHeight: '28px', padding: 0 }}
+                      >
+                        <Plus size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Live Proration & Routing Estimator */}
+                <div className="surface-elevated" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.82rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}>
+                      <Calculator size={14} color="var(--accent-primary)" aria-hidden="true" />
+                      Estimated Refund (Prorated):
+                    </span>
+                    <strong className="mono" style={{ fontSize: '1rem', color: 'var(--accent-primary)' }}>
+                      {formatCurrency(estimatePreview.proratedAmount, activeOrder?.currency)}
+                    </strong>
+                  </div>
+                  {estimatePreview.prorationRatio < 1 && (
+                    <div className="mono" style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                      Coupon adjustment factor: {(estimatePreview.prorationRatio * 100).toFixed(0)}% of {formatCurrency(estimatePreview.grossSelected, activeOrder?.currency)} sticker value
+                    </div>
+                  )}
+                  <div>
+                    <span className={`badge ${estimatePreview.hintBadge}`} style={{ textTransform: 'none', fontSize: '0.72rem' }}>
+                      {estimatePreview.routeHint}
+                    </span>
+                  </div>
+                </div>
+              </fieldset>
+            )}
 
             {evaluationMode === 'agent' && (
               <div className="field-group">

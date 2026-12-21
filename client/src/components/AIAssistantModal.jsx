@@ -33,7 +33,7 @@ const MODE_PROMPTS = {
   ],
 };
 
-const AIAssistantModal = ({ isOpen, onClose, onOpenSupportStudio }) => {
+const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSupportStudio }) => {
   const { addToCart } = useCart();
   const { isAuthenticated } = useAuth();
   const dialogRef = useDialogModal(isOpen, onClose, { lightDismiss: true });
@@ -62,6 +62,15 @@ const AIAssistantModal = ({ isOpen, onClose, onOpenSupportStudio }) => {
   const [showSessions, setShowSessions] = useState(false);
 
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    if (initialContext?.mode) {
+      setAgentMode(initialContext.mode);
+    }
+    if (initialContext?.prompt) {
+      setInputMessage(initialContext.prompt);
+    }
+  }, [initialContext]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

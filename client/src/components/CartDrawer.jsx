@@ -1,5 +1,6 @@
-import React, { useState, useId } from 'react';
-import { X, Trash2, Plus, Minus, ArrowRight, ShoppingBag, Tag, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect, useId } from 'react';
+import { X, Trash2, Plus, Minus, ArrowRight, ShoppingBag, Tag, ShieldCheck, Sparkles } from 'lucide-react';
+import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useDialogModal } from '../hooks/useDialogModal';
@@ -26,6 +27,20 @@ const CartDrawer = ({ onNavigateToCheckout }) => {
   const dialogRef = useDialogModal(isDrawerOpen, () => setIsDrawerOpen(false), { lightDismiss: true });
   const couponId = useId();
   const [couponInput, setCouponInput] = useState('');
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+
+  useEffect(() => {
+    if (!isDrawerOpen || !isAuthenticated) {
+      setAvailableCoupons([]);
+      return;
+    }
+    api
+      .get('/coupons')
+      .then((res) => {
+        setAvailableCoupons(Array.isArray(res.data?.data) ? res.data.data : []);
+      })
+      .catch(() => {});
+  }, [isDrawerOpen, isAuthenticated]);
 
   const handleApplyCoupon = (e) => {
     e.preventDefault();
@@ -167,6 +182,26 @@ const CartDrawer = ({ onNavigateToCheckout }) => {
             gap: '12px',
           }}
         >
+          {/* Free Shipping Progress Meter */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '0.76rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+              <span>
+                {subtotal >= 999
+                  ? 'Free shipping unlocked (Orders ≥ ₹999)'
+                  : `Add ${formatCurrency(Math.max(0, 999 - subtotal))} more for FREE shipping`}
+              </span>
+              <span className="mono" style={{ fontWeight: 700, color: subtotal >= 999 ? 'var(--success)' : 'var(--text-primary)' }}>
+                {Math.min(100, Math.round((subtotal / 999) * 100))}%
+              </span>
+            </div>
+            <progress
+              value={Math.min(subtotal, 999)}
+              max={999}
+              aria-label="Free shipping threshold progress"
+              style={{ width: '100%', height: '6px', borderRadius: '999px' }}
+            />
+          </div>
+
           <form onSubmit={handleApplyCoupon} style={{ display: 'flex', gap: '8px' }}>
             <label htmlFor={couponId} className="visually-hidden">
               Promo coupon code
@@ -188,6 +223,36 @@ const CartDrawer = ({ onNavigateToCheckout }) => {
               Apply
             </button>
           </form>
+
+          {availableCoupons.length > 0 && !coupon && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Sparkles size={11} aria-hidden="true" /> Tap an active promo to apply:
+              </span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {availableCoupons.slice(0, 4).map((c) => {
+                  const eligible = !c.minOrderValue || subtotal >= Number(c.minOrderValue);
+                  return (
+                    <button
+                      key={c._id || c.code}
+                      type="button"
+                      disabled={!eligible}
+                      onClick={() => applyCoupon(c.code)}
+                      className="btn btn-secondary btn-sm mono"
+                      style={{ fontSize: '0.7rem', borderRadius: 'var(--radius-full)', opacity: eligible ? 1 : 0.55 }}
+                      title={
+                        c.minOrderValue
+                          ? `Min spend ₹${c.minOrderValue}`
+                          : 'Click to apply promo code'
+                      }
+                    >
+                      {c.code} · {c.discountType === 'FLAT' ? `₹${c.discountValue} off` : `${c.discountValue}% off`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {coupon && (
             <div
