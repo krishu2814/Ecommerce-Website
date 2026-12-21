@@ -1,113 +1,124 @@
 import React from 'react';
-import { ShoppingBag, Server, Shield, Cpu, GitFork, Heart } from 'lucide-react';
+import { ShoppingBag, ShieldCheck, Cpu, Radio } from 'lucide-react';
 
-const Footer = () => {
+const Footer = ({ onNavigate }) => {
   return (
     <footer
       style={{
         background: 'var(--bg-secondary)',
         borderTop: '1px solid var(--border-subtle)',
-        padding: '48px 20px 24px',
+        padding: '44px 20px 24px',
         color: 'var(--text-secondary)',
         marginTop: 'auto',
       }}
     >
-      <div style={{ maxWidth: '1280px', margin: '0 auto' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '36px', marginBottom: '40px' }}>
-          {/* Brand Col */}
+      <div style={{ maxWidth: '1340px', margin: '0 auto' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gap: '32px',
+            marginBottom: '32px',
+          }}
+        >
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
               <div
                 style={{
                   width: '32px',
                   height: '32px',
                   borderRadius: 'var(--radius-sm)',
-                  background: 'var(--accent-gradient)',
+                  background: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-ink)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <ShoppingBag size={18} color="#ffffff" />
+                <ShoppingBag size={17} aria-hidden="true" />
               </div>
-              <h3 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>
-                Nex<span className="gradient-text">Store</span>
-              </h3>
+              <span style={{ fontFamily: 'var(--font-heading)', fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Nex<span className="coral-text">Store</span>
+              </span>
             </div>
-            <p style={{ fontSize: '0.85rem', lineHeight: 1.6, color: 'var(--text-muted)' }}>
-              A high-performance distributed ecommerce microservices ecosystem featuring real-time inventory locking, asynchronous Saga transactions, ReAct AI shopping assistance, and automated RMA returns processing.
+            <p style={{ fontSize: '0.84rem', lineHeight: 1.6, color: 'var(--text-muted)' }}>
+              Event-driven 11-microservice commerce platform pairing probabilistic LLM + Hybrid RAG reasoning with deterministic backend refund guardrails and Human-in-the-Loop controls.
             </p>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('support-studio')}
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: '14px' }}
+              >
+                <ShieldCheck size={14} aria-hidden="true" /> Open Support &amp; Policy Studio
+              </button>
+            )}
           </div>
 
-          {/* Microservices Architecture */}
           <div>
-            <h4 style={{ fontSize: '0.95rem', color: 'var(--text-primary)', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Server size={16} color="var(--accent-primary)" /> Microservices Architecture
-            </h4>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            <h2 style={{ fontSize: '0.92rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Radio size={15} color="var(--accent-primary)" aria-hidden="true" /> Active Service Mesh
+            </h2>
+            <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {[
-                'ApiGateway (5014)',
-                'Product-Service (5009)',
-                'Cart-Service (5010)',
-                'Auth-Service (5011)',
-                'Order-Service (5012)',
-                'Payment-Service (5013)',
-                'Inventory-Service (5016)',
-                'Review-Service (5017)',
-                'Refund-Service (5019)',
-                'AI-Service (5018)',
-                'Notification (5015)'
+                'ApiGateway · 5014',
+                'Product · 5009',
+                'Cart · 5010',
+                'Auth · 5011',
+                'Order · 5012',
+                'Payment · 5013',
+                'Notification · 5015',
+                'Inventory · 5016',
+                'Review · 5017',
+                'AI-Service · 5018',
+                'Refund · 5019',
               ].map((svc) => (
-                <span
+                <li
                   key={svc}
+                  className="mono"
                   style={{
                     fontSize: '0.72rem',
-                    padding: '4px 8px',
+                    padding: '4px 9px',
                     background: 'var(--bg-tertiary)',
                     borderRadius: 'var(--radius-sm)',
                     border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)'
+                    color: 'var(--text-secondary)',
                   }}
                 >
                   {svc}
-                </span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
-          {/* Key Resiliency Features */}
           <div>
-            <h4 style={{ fontSize: '0.95rem', color: 'var(--text-primary)', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Shield size={16} color="var(--accent-secondary)" /> Resiliency & Core Tech
-            </h4>
-            <ul style={{ listStyle: 'none', fontSize: '0.85rem', lineHeight: 1.8, color: 'var(--text-muted)' }}>
-              <li>✔ Redis Sliding-Window Rate Limiting</li>
-              <li>✔ RabbitMQ Choreographed Event Bus</li>
-              <li>✔ Dual-Phase Inventory Locking</li>
-              <li>✔ Distributed Saga Compensations</li>
-              <li>✔ AI ReAct Shopping Agent Tools</li>
+            <h2 style={{ fontSize: '0.92rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Cpu size={15} color="var(--accent-coral)" aria-hidden="true" /> Production Guardrails
+            </h2>
+            <ul style={{ listStyle: 'none', fontSize: '0.84rem', lineHeight: 1.85, color: 'var(--text-muted)' }}>
+              <li>Deterministic Refund Engine (&lt; ₹500 &amp; ≤ 7 days)</li>
+              <li>Hybrid BM25 + N-gram RRF Policy Citations (v2026.1)</li>
+              <li>Human-in-the-Loop Queue &amp; PII-Redacted Audit Logs</li>
+              <li>RabbitMQ Idempotent Saga &amp; Non-Damaged Restock</li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Bar */}
         <div
           style={{
             borderTop: '1px solid var(--border-subtle)',
-            paddingTop: '20px',
+            paddingTop: '18px',
             display: 'flex',
-            alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '12px',
-            fontSize: '0.8rem',
+            fontSize: '0.78rem',
             color: 'var(--text-muted)',
           }}
         >
-          <div>© {new Date().getFullYear()} NexStore Distributed Platform. All rights reserved.</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            Built with React 19, Vite, Express & Microservices
-          </div>
+          <span>© {new Date().getFullYear()} NexStore Distributed Commerce Platform</span>
+          <span>Built with React 19 · Vite · Express · MongoDB · Redis · RabbitMQ</span>
         </div>
       </div>
     </footer>

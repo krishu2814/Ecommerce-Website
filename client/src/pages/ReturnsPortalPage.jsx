@@ -1,130 +1,137 @@
-import React, { useState, useEffect } from 'react';
-import { RotateCcw, Calendar, Truck, CheckCircle2, XCircle, Printer, Download, Clock, ShieldAlert, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useId } from 'react';
+import {
+  RotateCcw,
+  Calendar,
+  Printer,
+  ShieldCheck,
+  ShieldAlert,
+  XCircle,
+  CheckCircle2,
+  BookOpen,
+} from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useDialogModal } from '../hooks/useDialogModal';
+import { formatCurrency, formatDate } from '../utils/currency';
 
-const DEFAULT_DEMO_RETURNS = [
-  {
-    _id: 'ret_891024',
-    orderId: 'ORD-892104',
-    status: 'RETURN_REQUESTED',
-    originalAmount: 349.99,
-    refundAmount: 349.99,
-    reason: 'Item arrived with minor cosmetic blemish',
-    items: [
-      {
-        productId: 'prod_1',
-        name: 'Sony WH-1000XM5 Wireless Headphones',
-        price: 349.99,
-        quantity: 1,
-      },
-    ],
-    shippingLabel: {
-      labelId: 'LBL-1724657890-8291',
-      trackingNumber: 'RET-TRK-1724657890-8291',
-      carrier: 'Express Logistics Returns',
-      labelUrl: 'https://logistics.ecommerce.local/labels/LBL-1724657890-8291.pdf',
-      pickupAddress: '142 Silicon Valley Boulevard, San Francisco, CA',
-      generatedAt: '2026-08-26T04:30:00Z',
-    },
-    pickupDetails: {
-      scheduledDate: '2026-08-28',
-      pickupSlot: 'Morning (9 AM - 1 PM)',
-      courierPartner: 'Express Logistics',
-    },
-    createdAt: '2026-08-26T04:30:00Z',
-  },
-];
-
-const ReturnsPortalPage = ({ preSelectedOrder }) => {
+const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
   const { isAuthenticated } = useAuth();
   const { addToast } = useToast();
 
-  const [returnsList, setReturnsList] = useState(DEFAULT_DEMO_RETURNS);
-  const [activeTab, setActiveTab] = useState('list'); // 'list' or 'create'
-  const [selectedLabel, setSelectedLabel] = useState(null); // Shipping label modal
+  const orderInputId = useId();
+  const reasonCatId = useId();
+  const reasonTextId = useId();
+  const pickupAddrId = useId();
+  const modeId = useId();
+  const dateInputId = useId();
+  const slotInputId = useId();
 
-  // Create Return Form State
-  const [orderId, setOrderId] = useState(preSelectedOrder?._id || 'ORD-892104');
-  const [reason, setReason] = useState('Defective / Doesn’t Work');
-  const [returnItems, setReturnItems] = useState(
-    preSelectedOrder?.items || [
-      { productId: 'prod_1', name: 'Sony WH-1000XM5 Wireless Headphones', price: 349.99, quantity: 1 },
-    ]
-  );
-  const [pickupAddress, setPickupAddress] = useState('142 Silicon Valley Boulevard, San Francisco, CA');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Pickup Scheduling Modal
+  const [returnsList, setReturnsList] = useState([]);
+  const [myOrders, setMyOrders] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState(preSelectedOrder ? 'create' : 'list');
+  const [selectedLabel, setSelectedLabel] = useState(null);
   const [schedulingReturnId, setSchedulingReturnId] = useState(null);
-  const [pickupDate, setPickupDate] = useState('2026-08-29');
+
+  const labelDialogRef = useDialogModal(Boolean(selectedLabel), () => setSelectedLabel(null));
+  const pickupDialogRef = useDialogModal(Boolean(schedulingReturnId), () => setSchedulingReturnId(null));
+
+  const [evaluationMode, setEvaluationMode] = useState('agent'); // 'agent' (/agent-evaluate) | 'standard' (/)
+  const [orderId, setOrderId] = useState(preSelectedOrder?._id || '');
+  const [reasonCategory, setReasonCategory] = useState('DAMAGED');
+  const [reason, setReason] = useState('Item seal broken on delivery; requesting refund.');
+  const [returnItems, setReturnItems] = useState(preSelectedOrder?.items || []);
+  const [pickupAddress, setPickupAddress] = useState('142 Residency Road, Bengaluru, KA 560025');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lastDecision, setLastDecision] = useState(null);
+
+  const [pickupDate, setPickupDate] = useState('2026-12-26');
   const [pickupSlot, setPickupSlot] = useState('Morning (9 AM - 1 PM)');
 
   useEffect(() => {
     if (preSelectedOrder) {
       setOrderId(preSelectedOrder._id);
-      setReturnItems(preSelectedOrder.items);
+      setReturnItems(preSelectedOrder.items || []);
       setActiveTab('create');
     }
   }, [preSelectedOrder]);
 
-  // Fetch returns from Refund-Service
   useEffect(() => {
-    const fetchReturns = async () => {
-      if (!isAuthenticated) return;
-      try {
-        const res = await api.get('/returns/my-returns');
-        if (res.data && res.data.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
-          setReturnsList(res.data.data);
+    if (!isAuthenticated) {
+      setReturnsList([]);
+      setMyOrders([]);
+      return;
+    }
+
+    setLoading(true);
+    Promise.all([
+      api.get('/returns/my-returns').catch(() => ({ data: { data: [] } })),
+      api.get('/orders/my-orders').catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([retRes, ordRes]) => {
+        setReturnsList(Array.isArray(retRes.data?.data) ? retRes.data.data : []);
+        const orders = Array.isArray(ordRes.data?.data) ? ordRes.data.data : [];
+        setMyOrders(orders);
+        if (!preSelectedOrder && orders.length > 0) {
+          setOrderId((prev) => prev || orders[0]._id);
+          setReturnItems((prev) => (prev.length > 0 ? prev : orders[0].items || []));
         }
-      } catch (err) {
-        console.log('Using preloaded returns dataset:', err.message);
-      }
-    };
+      })
+      .finally(() => setLoading(false));
+  }, [isAuthenticated, preSelectedOrder]);
 
-    fetchReturns();
-  }, [isAuthenticated]);
-
-  const handleCreateReturn = async (e) => {
+  const handleSubmitReturn = async (e) => {
     e.preventDefault();
-    if (returnItems.length === 0) {
-      addToast('Please select at least one item to return', 'warning');
+    if (!orderId.trim()) {
+      addToast('Please specify or select an Order ID.', 'warning');
       return;
     }
 
     setIsSubmitting(true);
+    setLastDecision(null);
+
     try {
-      const payload = {
-        orderId,
-        items: returnItems,
-        reason,
-        pickupAddress,
-      };
+      const selectedOrder = myOrders.find((o) => String(o._id) === String(orderId.trim()));
+      const itemsToSend =
+        returnItems.length > 0
+          ? returnItems
+          : (selectedOrder?.items || []).map((i) => ({
+              productId: i.productId,
+              name: i.name,
+              price: i.price,
+              quantity: i.quantity || 1,
+            }));
 
-      const res = await api.post('/returns', payload);
-      const newReturn = res.data?.data || {
-        _id: `ret_${Date.now().toString().slice(-6)}`,
-        orderId,
-        items: returnItems,
-        reason,
-        status: 'RETURN_REQUESTED',
-        originalAmount: returnItems.reduce((s, i) => s + i.price * i.quantity, 0),
-        shippingLabel: {
-          labelId: `LBL-${Date.now()}`,
-          trackingNumber: `RET-TRK-${Date.now()}-4821`,
-          carrier: 'Express Logistics Returns',
-          pickupAddress,
-          generatedAt: new Date().toISOString(),
-        },
-        createdAt: new Date().toISOString(),
-      };
-
-      setReturnsList((prev) => [newReturn, ...prev]);
-      setActiveTab('list');
-      addToast('Return request submitted and shipping label generated!', 'success');
+      if (evaluationMode === 'agent') {
+        const res = await api.post('/returns/agent-evaluate', {
+          orderId: orderId.trim(),
+          items: itemsToSend,
+          reasonCategory,
+          reason: reason.trim(),
+          pickupAddress: pickupAddress.trim(),
+        });
+        const data = res.data?.data;
+        setLastDecision(data);
+        if (data?.returnRecord) {
+          setReturnsList((prev) => [data.returnRecord, ...prev]);
+        }
+        addToast(`Policy Engine Verdict: ${data?.decision || 'EVALUATED'}`, 'success');
+      } else {
+        const res = await api.post('/returns', {
+          orderId: orderId.trim(),
+          items: itemsToSend,
+          reason: reason.trim(),
+          pickupAddress: pickupAddress.trim(),
+        });
+        if (res.data?.data) {
+          setReturnsList((prev) => [res.data.data, ...prev]);
+        }
+        setActiveTab('list');
+        addToast('RMA return request submitted and label generated.', 'success');
+      }
     } catch (err) {
-      addToast(err?.response?.data?.message || 'Failed to submit return request.', 'error');
+      addToast(err?.response?.data?.message || 'Failed to evaluate or create return.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -153,7 +160,7 @@ const ReturnsPortalPage = ({ preSelectedOrder }) => {
         )
       );
       setSchedulingReturnId(null);
-      addToast('Courier pickup scheduled successfully!', 'success');
+      addToast('Courier pickup scheduled!', 'success');
     } catch (err) {
       addToast(err?.response?.data?.message || 'Failed to schedule pickup.', 'error');
     }
@@ -162,335 +169,292 @@ const ReturnsPortalPage = ({ preSelectedOrder }) => {
   const getStatusBadge = (status) => {
     switch (status) {
       case 'REFUND_PROCESSED':
-        return <span className="badge badge-success">Refund Completed</span>;
-      case 'ITEM_INSPECTED':
-        return <span className="badge badge-info">Item Inspected & Approved</span>;
-      case 'PICKUP_SCHEDULED':
-        return <span className="badge badge-warning">Pickup Scheduled</span>;
-      case 'RETURN_REQUESTED':
-        return <span className="badge badge-info">Return Requested</span>;
+      case 'AUTO_APPROVED':
+        return (
+          <span className="badge badge-success">
+            <CheckCircle2 size={12} aria-hidden="true" /> {status}
+          </span>
+        );
+      case 'PENDING_HUMAN_REVIEW':
+        return (
+          <span className="badge badge-warning">
+            <ShieldAlert size={12} aria-hidden="true" /> Pending Human Review
+          </span>
+        );
       case 'REJECTED':
-        return <span className="badge badge-danger">Rejected by Inspection</span>;
+      case 'DENIED':
+        return (
+          <span className="badge badge-danger">
+            <XCircle size={12} aria-hidden="true" /> {status}
+          </span>
+        );
       default:
-        return <span className="badge badge-warning">{status}</span>;
+        return <span className="badge badge-info">{status}</span>;
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-      {/* Header */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h1 style={{ fontSize: '1.8rem' }}>Return Merchandise Authorization (RMA) Portal</h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '4px' }}>
-            Hassle-free automated returns, instant shipping label generation, and warehouse quality inspection.
+          <h1 style={{ fontSize: '1.75rem' }}>Returns &amp; Deterministic Refund RMA</h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
+            Submit policy-checked autonomous refunds (&lt; ₹500 within 7 days) or manage courier pickups &amp; shipping labels.
           </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '6px', background: 'var(--bg-secondary)', padding: '4px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-          <button
-            onClick={() => setActiveTab('list')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              background: activeTab === 'list' ? 'var(--accent-primary)' : 'transparent',
-              color: activeTab === 'list' ? '#ffffff' : 'var(--text-secondary)',
-            }}
-          >
-            My Returns ({returnsList.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('create')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              background: activeTab === 'create' ? 'var(--accent-primary)' : 'transparent',
-              color: activeTab === 'create' ? '#ffffff' : 'var(--text-secondary)',
-            }}
-          >
-            + Request Return
-          </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {onOpenSupportStudio && (
+            <button type="button" onClick={onOpenSupportStudio} className="btn btn-secondary btn-sm">
+              <BookOpen size={14} aria-hidden="true" /> View Policy Rules
+            </button>
+          )}
+          <div style={{ display: 'flex', gap: '4px', background: 'var(--bg-secondary)', padding: '4px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('list')}
+              className={`btn btn-sm ${activeTab === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+            >
+              My Returns ({returnsList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('create')}
+              className={`btn btn-sm ${activeTab === 'create' ? 'btn-primary' : 'btn-ghost'}`}
+            >
+              + New Return / Refund
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Tab 1: Returns List */}
-      {activeTab === 'list' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {returnsList.length === 0 ? (
-            <div className="glass-panel" style={{ padding: '60px 20px', textAlign: 'center', borderRadius: 'var(--radius-xl)' }}>
-              <RotateCcw size={48} color="var(--text-muted)" style={{ margin: '0 auto 16px' }} />
-              <h3 style={{ fontSize: '1.2rem', marginBottom: '8px' }}>No Return Requests</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '20px' }}>
-                All your orders are in good shape! If you need to return an item, you can initiate a request anytime.
-              </p>
-              <button onClick={() => setActiveTab('create')} className="btn btn-primary">
-                Create Return Request
-              </button>
-            </div>
-          ) : (
-            returnsList.map((ret) => (
-              <div
-                key={ret._id}
-                className="glass-panel"
-                style={{
-                  padding: '24px',
-                  borderRadius: 'var(--radius-lg)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '18px',
-                }}
-              >
-                {/* Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '14px' }}>
+      {activeTab === 'list' ? (
+        loading ? (
+          <div className="surface-card" style={{ padding: '24px', color: 'var(--text-secondary)' }}>
+            Loading returns from Refund-Service...
+          </div>
+        ) : returnsList.length === 0 ? (
+          <div className="surface-card" style={{ padding: '54px 20px', textAlign: 'center' }}>
+            <RotateCcw size={44} color="var(--text-muted)" style={{ margin: '0 auto 14px' }} aria-hidden="true" />
+            <h2 style={{ fontSize: '1.15rem', marginBottom: '6px' }}>No Return Tickets</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '18px' }}>
+              You haven’t initiated any return or policy-checked refund requests yet.
+            </p>
+            <button type="button" onClick={() => setActiveTab('create')} className="btn btn-primary">
+              Request Return or Refund
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {returnsList.map((ret) => (
+              <article key={ret._id} className="surface-card" style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
                   <div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>RMA Tracking ID: </span>
-                    <strong style={{ fontFamily: 'monospace', color: 'var(--accent-secondary)' }}>{ret._id}</strong>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '12px' }}>
-                      (Order: {ret.orderId})
+                    <span className="mono" style={{ fontSize: '0.82rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                      {ret._id}
+                    </span>
+                    <span className="mono" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginLeft: '10px' }}>
+                      Order {ret.orderId} · {formatDate(ret.createdAt)}
                     </span>
                   </div>
-
-                  <div>{getStatusBadge(ret.status)}</div>
-                </div>
-
-                {/* Stepper Progress */}
-                <div
-                  style={{
-                    background: 'var(--bg-secondary)',
-                    padding: '14px',
-                    borderRadius: 'var(--radius-md)',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
-                    gap: '6px',
-                    textAlign: 'center',
-                  }}
-                >
-                  {[
-                    { label: 'Requested', active: true },
-                    { label: 'Pickup Scheduled', active: ret.status !== 'RETURN_REQUESTED' },
-                    { label: 'Inspected', active: ret.status === 'ITEM_INSPECTED' || ret.status === 'REFUND_PROCESSED' },
-                    { label: 'Refund Credited', active: ret.status === 'REFUND_PROCESSED' },
-                  ].map((step, idx) => (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                      <div
-                        style={{
-                          width: '20px',
-                          height: '20px',
-                          borderRadius: 'var(--radius-full)',
-                          background: step.active ? 'var(--accent-primary)' : 'var(--bg-tertiary)',
-                          color: '#ffffff',
-                          fontSize: '0.7rem',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        {idx + 1}
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: step.active ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                        {step.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Items & Reason */}
-                <div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                    Reason: <strong style={{ color: 'var(--text-primary)' }}>{ret.reason}</strong>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    {ret.policyDecision?.decision && (
+                      <span className="badge badge-neutral mono">{ret.policyDecision.decision}</span>
+                    )}
+                    {getStatusBadge(ret.status)}
                   </div>
-                  {ret.items?.map((item, idx) => (
-                    <div key={idx} style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                      • {item.name} (${Number(item.price).toFixed(2)})
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                      Reason: <strong style={{ color: 'var(--text-primary)' }}>{ret.reason}</strong>
                     </div>
-                  ))}
+                    {ret.policyDecision?.reasonCode && (
+                      <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                        Policy Code: {ret.policyDecision.reasonCode}
+                      </div>
+                    )}
+                  </div>
+                  <div className="mono" style={{ fontWeight: 700, fontSize: '1.02rem' }}>
+                    {formatCurrency(ret.refundAmount ?? ret.originalAmount, ret.currency)}
+                  </div>
                 </div>
 
-                {/* Action Buttons */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '14px', flexWrap: 'wrap' }}>
+                {Array.isArray(ret.policyDecision?.citations) && ret.policyDecision.citations.length > 0 && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    {ret.policyDecision.citations.map((c, idx) => (
+                      <span key={idx} className="badge badge-info mono">
+                        {c.policyId || c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px' }}>
                   {ret.shippingLabel && (
-                    <button
-                      onClick={() => setSelectedLabel(ret.shippingLabel)}
-                      className="btn btn-secondary btn-sm"
-                    >
-                      <Printer size={14} /> View Shipping Label
+                    <button type="button" onClick={() => setSelectedLabel(ret.shippingLabel)} className="btn btn-secondary btn-sm">
+                      <Printer size={14} aria-hidden="true" /> Shipping Label
                     </button>
                   )}
-
                   {ret.status === 'RETURN_REQUESTED' && (
-                    <button
-                      onClick={() => setSchedulingReturnId(ret._id)}
-                      className="btn btn-primary btn-sm"
-                    >
-                      <Calendar size={14} /> Schedule Courier Pickup
+                    <button type="button" onClick={() => setSchedulingReturnId(ret._id)} className="btn btn-primary btn-sm">
+                      <Calendar size={14} aria-hidden="true" /> Schedule Pickup
                     </button>
                   )}
                 </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
+              </article>
+            ))}
+          </div>
+        )
+      ) : (
+        <section className="surface-card" style={{ maxWidth: '680px', margin: '0 auto', width: '100%', padding: '28px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div>
+            <h2 style={{ fontSize: '1.25rem' }}>Submit Return or Policy-Checked Refund</h2>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              Choose <strong>Policy Guardrail Evaluation</strong> for instant rule verification (&lt; ₹500 within 7 days auto-approved; otherwise escalated with pre-drafted summary), or standard courier RMA pickup.
+            </p>
+          </div>
 
-      {/* Tab 2: Create Return Form */}
-      {activeTab === 'create' && (
-        <div className="glass-panel" style={{ maxWidth: '640px', margin: '0 auto', width: '100%', padding: '32px', borderRadius: 'var(--radius-xl)' }}>
-          <h2 style={{ fontSize: '1.3rem', marginBottom: '6px' }}>Submit a Return Request</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '24px' }}>
-            Enter your order and item details to generate an instant prepaid return shipping label.
-          </p>
-
-          <form onSubmit={handleCreateReturn} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                Order Reference Number
-              </label>
-              <input
-                type="text"
-                required
-                className="input-field"
-                value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                Reason for Return
-              </label>
-              <select
-                className="input-field"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              >
-                <option>Defective / Doesn’t Work</option>
-                <option>Received Wrong Item</option>
-                <option>Item Damaged in Transit</option>
-                <option>Better Price Found Elsewhere</option>
-                <option>Changed Mind / No Longer Needed</option>
+          <form onSubmit={handleSubmitReturn} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="field-group">
+              <label htmlFor={modeId} className="field-label">Submission Workflow</label>
+              <select id={modeId} className="input-field" value={evaluationMode} onChange={(e) => setEvaluationMode(e.target.value)}>
+                <option value="agent">Policy Guardrail Evaluation (POST /returns/agent-evaluate)</option>
+                <option value="standard">Standard Courier RMA Request (POST /returns)</option>
               </select>
             </div>
 
-            <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                Courier Pickup Address
-              </label>
-              <textarea
-                rows="2"
+            <div className="field-group">
+              <label htmlFor={orderInputId} className="field-label">Order ID</label>
+              <input
+                id={orderInputId}
+                type="text"
                 required
-                className="input-field"
-                value={pickupAddress}
-                onChange={(e) => setPickupAddress(e.target.value)}
+                spellCheck={false}
+                placeholder="Paste Order ID or pick below"
+                className="input-field mono"
+                value={orderId}
+                onChange={(e) => setOrderId(e.target.value)}
               />
+              {myOrders.length > 0 && (
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                  {myOrders.slice(0, 4).map((o) => (
+                    <button
+                      key={o._id}
+                      type="button"
+                      onClick={() => {
+                        setOrderId(o._id);
+                        setReturnItems(o.items || []);
+                      }}
+                      className="btn btn-secondary btn-sm mono"
+                      style={{ fontSize: '0.72rem' }}
+                    >
+                      {String(o._id).slice(-8)} · {formatCurrency(o.totalAmount, o.currency)} ({o.orderStatus || o.status})
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="btn btn-primary btn-lg"
-              style={{ marginTop: '12px' }}
-            >
-              {isSubmitting ? 'Generating Shipping Label...' : 'Submit & Generate Return Label'}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Schedule Pickup Modal */}
-      {schedulingReturnId && (
-        <div className="modal-overlay" onClick={() => setSchedulingReturnId(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ fontSize: '1.25rem', marginBottom: '14px' }}>Schedule Courier Pickup</h3>
-            <form onSubmit={handleSchedulePickup} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                  Pickup Date
-                </label>
-                <input
-                  type="date"
-                  required
-                  className="input-field"
-                  value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                  Preferred Time Slot
-                </label>
-                <select
-                  className="input-field"
-                  value={pickupSlot}
-                  onChange={(e) => setPickupSlot(e.target.value)}
-                >
-                  <option>Morning (9 AM - 1 PM)</option>
-                  <option>Afternoon (2 PM - 6 PM)</option>
-                  <option>Evening (6 PM - 9 PM)</option>
+            {evaluationMode === 'agent' && (
+              <div className="field-group">
+                <label htmlFor={reasonCatId} className="field-label">Reason Category</label>
+                <select id={reasonCatId} className="input-field" value={reasonCategory} onChange={(e) => setReasonCategory(e.target.value)}>
+                  <option value="DAMAGED">DAMAGED (No restock)</option>
+                  <option value="DEFECTIVE">DEFECTIVE (No restock)</option>
+                  <option value="WRONG_ITEM">WRONG_ITEM (Restocked)</option>
+                  <option value="MISSING_PARTS">MISSING_PARTS</option>
+                  <option value="OTHER">OTHER (Escalates to HITL)</option>
                 </select>
               </div>
+            )}
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
-                <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
-                  Confirm Pickup
-                </button>
-                <button type="button" onClick={() => setSchedulingReturnId(null)} className="btn btn-secondary">
-                  Cancel
-                </button>
+            <div className="field-group">
+              <label htmlFor={reasonTextId} className="field-label">Return / Issue Details</label>
+              <textarea id={reasonTextId} rows={2} required className="input-field" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor={pickupAddrId} className="field-label">Pickup Address</label>
+              <textarea id={pickupAddrId} rows={2} required className="input-field" value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} />
+            </div>
+
+            <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-lg">
+              <ShieldCheck size={17} aria-hidden="true" />
+              {isSubmitting ? 'Processing Request...' : evaluationMode === 'agent' ? 'Evaluate Policy & Submit' : 'Submit RMA & Generate Label'}
+            </button>
+          </form>
+
+          {lastDecision && (
+            <div className="surface-elevated animate-enter" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                {getStatusBadge(lastDecision.decision)}
+                <span className="mono" style={{ fontWeight: 700 }}>
+                  {formatCurrency(lastDecision.refundAmount ?? lastDecision.computedAmount, lastDecision.currency)}
+                </span>
               </div>
-            </form>
-          </div>
-        </div>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>{lastDecision.summary}</p>
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Shipping Label Printable Viewer Modal */}
-      {selectedLabel && (
-        <div className="modal-overlay" onClick={() => setSelectedLabel(null)}>
-          <div className="modal-content" style={{ maxWidth: '480px', background: '#ffffff', color: '#111827' }} onClick={(e) => e.stopPropagation()}>
-            {/* Barcode preview */}
-            <div style={{ border: '2px dashed #374151', padding: '20px', borderRadius: '8px', textAlign: 'center' }}>
-              <div style={{ fontSize: '1.1rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+      {/* Pickup Schedule Dialog */}
+      <dialog ref={pickupDialogRef} closedby="any" className="native-modal" aria-labelledby="pickup-dialog-title">
+        <h1 id="pickup-dialog-title" style={{ fontSize: '1.25rem', marginBottom: '14px' }}>Schedule Courier Pickup</h1>
+        <form onSubmit={handleSchedulePickup} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div className="field-group">
+            <label htmlFor={dateInputId} className="field-label">Pickup Date</label>
+            <input id={dateInputId} type="date" required className="input-field" value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} />
+          </div>
+          <div className="field-group">
+            <label htmlFor={slotInputId} className="field-label">Preferred Time Slot</label>
+            <select id={slotInputId} className="input-field" value={pickupSlot} onChange={(e) => setPickupSlot(e.target.value)}>
+              <option>Morning (9 AM - 1 PM)</option>
+              <option>Afternoon (2 PM - 6 PM)</option>
+              <option>Evening (6 PM - 9 PM)</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
+            <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>Confirm Pickup</button>
+            <button type="button" onClick={() => setSchedulingReturnId(null)} className="btn btn-secondary">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      {/* Printable Label Dialog */}
+      <dialog ref={labelDialogRef} closedby="any" className="native-modal" aria-labelledby="label-dialog-title">
+        {selectedLabel && (
+          <>
+            <h1 id="label-dialog-title" style={{ fontSize: '1.15rem', marginBottom: '12px' }}>Prepaid Commercial Return Label</h1>
+            <div style={{ background: '#ffffff', color: '#101218', border: '2px dashed #374151', padding: '20px', borderRadius: '8px', textAlign: 'center' }}>
+              <div style={{ fontWeight: 800, textTransform: 'uppercase' }}>
                 {selectedLabel.carrier || 'EXPRESS LOGISTICS RETURNS'}
               </div>
-              <div style={{ fontSize: '0.8rem', color: '#6b7280', margin: '4px 0 16px' }}>Prepaid Commercial Return Label</div>
-
-              {/* Barcode Graphic */}
               <div
                 style={{
-                  height: '48px',
+                  height: '44px',
                   background: 'repeating-linear-gradient(90deg, #111827 0, #111827 3px, transparent 3px, transparent 6px, #111827 6px, #111827 10px, transparent 10px, transparent 12px)',
-                  margin: '0 auto 12px',
+                  margin: '14px auto',
                   width: '80%',
                 }}
               />
-
-              <div style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.95rem' }}>
-                {selectedLabel.trackingNumber}
-              </div>
-
-              <div style={{ borderTop: '1px solid #e5e7eb', marginTop: '16px', paddingTop: '12px', textAlign: 'left', fontSize: '0.8rem', color: '#4b5563' }}>
-                <div><strong>SHIP TO:</strong> NexStore Warehouse Returns, 900 Central Logistics Pkwy</div>
-                <div style={{ marginTop: '4px' }}><strong>FROM:</strong> {selectedLabel.pickupAddress}</div>
+              <div className="mono" style={{ fontWeight: 700, fontSize: '0.95rem' }}>{selectedLabel.trackingNumber}</div>
+              <div style={{ borderTop: '1px solid #e5e7eb', marginTop: '14px', paddingTop: '10px', textAlign: 'left', fontSize: '0.8rem' }}>
+                <div><strong>TO:</strong> NexStore Returns Hub, Bengaluru</div>
+                <div><strong>FROM:</strong> {selectedLabel.pickupAddress}</div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
-              <button onClick={() => window.print()} className="btn btn-primary" style={{ flex: 1 }}>
-                <Printer size={16} /> Print Label
+            <div style={{ display: 'flex', gap: '10px', marginTop: '18px' }}>
+              <button type="button" onClick={() => window.print()} className="btn btn-primary" style={{ flex: 1 }}>
+                <Printer size={15} aria-hidden="true" /> Print Label
               </button>
-              <button onClick={() => setSelectedLabel(null)} className="btn btn-secondary" style={{ color: '#111827' }}>
-                Close
-              </button>
+              <button type="button" onClick={() => setSelectedLabel(null)} className="btn btn-secondary">Close</button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </dialog>
     </div>
   );
 };

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Plus, Check, ShoppingBag, Eye } from 'lucide-react';
+import { Plus, Check, ShieldCheck, Ban, Eye } from 'lucide-react';
 import StarRating from './StarRating';
 import { useCart } from '../context/CartContext';
+import { formatCurrency } from '../utils/currency';
 
 const ProductCard = ({ product, onSelect }) => {
   const { addToCart } = useCart();
@@ -10,77 +11,66 @@ const ProductCard = ({ product, onSelect }) => {
   const stock = product.stock !== undefined ? product.stock : 25;
   const isOutOfStock = stock <= 0;
   const isLowStock = stock > 0 && stock <= 5;
+  const isFastTrackEligible =
+    Number(product.price) > 0 &&
+    Number(product.price) < 500 &&
+    product.isReturnable !== false &&
+    !product.finalSale;
 
-  const handleAddToCart = (e) => {
-    e.stopPropagation();
+  const isNonReturnable = product.finalSale || product.isReturnable === false;
+
+  const handleAddToCart = () => {
     if (isOutOfStock) return;
     addToCart(product, 1);
     setIsAdded(true);
-    setTimeout(() => setIsAdded(false), 1500);
+    setTimeout(() => setIsAdded(false), 1400);
   };
 
   const image =
     product.image ||
     product.imageUrl ||
+    product.images?.[0] ||
     'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80';
 
+  const title = product.name || product.title;
+
   return (
-    <div
-      onClick={() => onSelect(product)}
-      className="glass-panel"
+    <article
+      className="surface-card card-lift"
       style={{
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: 'var(--radius-lg)',
         overflow: 'hidden',
-        cursor: 'pointer',
-        transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-        position: 'relative',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.transform = 'translateY(-4px)';
-        e.currentTarget.style.boxShadow = 'var(--shadow-md)';
-        e.currentTarget.style.borderColor = 'var(--border-medium)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.transform = 'translateY(0)';
-        e.currentTarget.style.boxShadow = 'none';
-        e.currentTarget.style.borderColor = 'var(--border-subtle)';
       }}
     >
-      {/* Product Image Container */}
-      <div
+      {/* Product Preview Image Button */}
+      <button
+        type="button"
+        onClick={() => onSelect(product)}
+        aria-label={`View details for ${title}`}
         style={{
           position: 'relative',
           width: '100%',
-          paddingTop: '80%', // 4:3 Aspect ratio
+          aspectRatio: '4 / 3',
           overflow: 'hidden',
-          backgroundColor: 'var(--bg-tertiary)',
+          background: 'var(--bg-tertiary)',
+          display: 'block',
+          padding: 0,
         }}
       >
         <img
           src={image}
-          alt={product.name || product.title}
+          alt={title}
+          loading="lazy"
           style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            transition: 'transform 0.4s ease',
+            display: 'block',
           }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'scale(1.06)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'scale(1)';
-          }}
-          loading="lazy"
         />
 
-        {/* Stock Badge Overlay */}
-        <div style={{ position: 'absolute', top: '12px', left: '12px' }}>
+        <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {isOutOfStock ? (
             <span className="badge badge-danger">Out of Stock</span>
           ) : isLowStock ? (
@@ -90,94 +80,122 @@ const ProductCard = ({ product, onSelect }) => {
           )}
         </div>
 
-        {/* Category Badge */}
         {product.category && (
-          <div style={{ position: 'absolute', top: '12px', right: '12px' }}>
-            <span
-              style={{
-                fontSize: '0.7rem',
-                fontWeight: 600,
-                padding: '4px 8px',
-                borderRadius: 'var(--radius-full)',
-                background: 'rgba(0, 0, 0, 0.65)',
-                backdropFilter: 'blur(8px)',
-                color: '#ffffff',
-                textTransform: 'capitalize',
-              }}
-            >
-              {product.category}
-            </span>
-          </div>
+          <span
+            style={{
+              position: 'absolute',
+              top: '10px',
+              right: '10px',
+              fontSize: '0.7rem',
+              fontWeight: 700,
+              padding: '4px 9px',
+              borderRadius: 'var(--radius-full)',
+              background: 'rgba(9, 10, 14, 0.78)',
+              color: '#f5f5f0',
+              textTransform: 'capitalize',
+            }}
+          >
+            {product.category}
+          </span>
         )}
-      </div>
+      </button>
 
-      {/* Card Body */}
-      <div style={{ padding: '18px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-        {/* Title */}
-        <h3
-          style={{
-            fontSize: '1rem',
-            fontWeight: 600,
-            marginBottom: '6px',
-            color: 'var(--text-primary)',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            lineHeight: 1.3,
-            minHeight: '2.6em',
-          }}
-        >
-          {product.name || product.title}
+      {/* Body */}
+      <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {isNonReturnable ? (
+            <span className="badge badge-neutral" style={{ fontSize: '0.68rem' }}>
+              <Ban size={11} aria-hidden="true" /> Final Sale
+            </span>
+          ) : isFastTrackEligible ? (
+            <span className="badge badge-success" style={{ fontSize: '0.68rem' }}>
+              <ShieldCheck size={11} aria-hidden="true" /> Instant Refund &lt;₹500
+            </span>
+          ) : (
+            <span className="badge badge-info" style={{ fontSize: '0.68rem' }}>
+              {product.returnWindowDays || 7}-Day Return Policy
+            </span>
+          )}
+        </div>
+
+        <h3 style={{ fontSize: '0.98rem', lineHeight: 1.32, minHeight: '2.6em' }}>
+          <button
+            type="button"
+            onClick={() => onSelect(product)}
+            style={{
+              textAlign: 'left',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {title}
+          </button>
         </h3>
 
-        {/* Star Rating & Review Count */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '14px' }}>
-          <StarRating rating={product.rating || product.averageRating || 4.5} size={14} />
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            ({product.reviewsCount || product.numReviews || 12})
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <StarRating rating={product.rating || product.averageRating || 4.6} size={14} />
+          <span className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+            ({product.reviewsCount || product.numReviews || 14})
           </span>
         </div>
 
-        {/* Price & Action Row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+        <div
+          style={{
+            marginTop: 'auto',
+            paddingTop: '12px',
+            borderTop: '1px solid var(--border-subtle)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+          }}
+        >
           <div>
-            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              ${Number(product.price).toFixed(2)}
+            <div className="mono" style={{ fontSize: '1.16rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {formatCurrency(product.price, product.currency)}
             </div>
             {product.originalPrice && product.originalPrice > product.price && (
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
-                ${Number(product.originalPrice).toFixed(2)}
-              </span>
+              <div className="mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
+                {formatCurrency(product.originalPrice, product.currency)}
+              </div>
             )}
           </div>
 
-          <button
-            onClick={handleAddToCart}
-            disabled={isOutOfStock}
-            className={`btn ${isAdded ? 'btn-secondary' : 'btn-primary'} btn-sm`}
-            style={{
-              borderRadius: 'var(--radius-full)',
-              padding: '8px 14px',
-              opacity: isOutOfStock ? 0.5 : 1,
-              cursor: isOutOfStock ? 'not-allowed' : 'pointer',
-            }}
-            title={isOutOfStock ? 'Item out of stock' : 'Add to cart'}
-          >
-            {isAdded ? (
-              <>
-                <Check size={16} color="var(--success)" /> Added
-              </>
-            ) : (
-              <>
-                <Plus size={16} /> Add
-              </>
-            )}
-          </button>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => onSelect(product)}
+              className="btn btn-secondary btn-sm"
+              aria-label={`Inspect ${title}`}
+              title="View product details"
+              style={{ width: '34px', padding: 0 }}
+            >
+              <Eye size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isOutOfStock}
+              className={`btn btn-sm ${isAdded ? 'btn-secondary' : 'btn-primary'}`}
+              style={{ borderRadius: 'var(--radius-full)' }}
+            >
+              {isAdded ? (
+                <>
+                  <Check size={14} color="var(--success)" aria-hidden="true" /> Added
+                </>
+              ) : (
+                <>
+                  <Plus size={14} aria-hidden="true" /> Add
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

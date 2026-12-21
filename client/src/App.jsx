@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ToastProvider } from './context/ToastContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
@@ -17,18 +17,68 @@ import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import ReturnsPortalPage from './pages/ReturnsPortalPage';
 import DashboardPage from './pages/DashboardPage';
+import SupportStudioPage from './pages/SupportStudioPage';
+
+const VALID_PAGES = new Set([
+  'catalog',
+  'support-studio',
+  'detail',
+  'checkout',
+  'orders',
+  'returns',
+  'dashboard',
+]);
+
+const PAGE_TITLES = {
+  catalog: 'Shop Catalog | NexStore',
+  'support-studio': 'Support & Policy AI Studio | NexStore',
+  detail: 'Product Details | NexStore',
+  checkout: 'Multi-Gateway Checkout | NexStore',
+  orders: 'My Orders | NexStore',
+  returns: 'Returns & RMA Portal | NexStore',
+  dashboard: 'Operations & Governance Console | NexStore',
+};
+
+const getInitialPageFromHash = () => {
+  if (typeof window === 'undefined') return 'catalog';
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
+  if (raw === 'detail') return 'catalog';
+  return VALID_PAGES.has(raw) ? raw : 'catalog';
+};
 
 const AppContent = () => {
-  const [currentPage, setCurrentPage] = useState('catalog'); // 'catalog', 'detail', 'checkout', 'orders', 'returns', 'dashboard'
+  const [currentPage, setCurrentPage] = useState(getInitialPageFromHash);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [preSelectedOrder, setPreSelectedOrder] = useState(null);
+  const [supportOrderId, setSupportOrderId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isAIOpen, setIsAIOpen] = useState(false);
 
   const navigateTo = (page) => {
-    setCurrentPage(page);
+    const next = VALID_PAGES.has(page) ? page : 'catalog';
+    setCurrentPage(next);
+    if (window.location.hash !== `#/${next}`) {
+      window.location.hash = `#/${next}`;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  useEffect(() => {
+    document.title = PAGE_TITLES[currentPage] || 'NexStore';
+  }, [currentPage]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = getInitialPageFromHash();
+      if (next === 'detail' && !selectedProduct) {
+        setCurrentPage('catalog');
+      } else {
+        setCurrentPage(next);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [selectedProduct]);
 
   const handleSelectProduct = (product) => {
     setSelectedProduct(product);
@@ -40,9 +90,17 @@ const AppContent = () => {
     navigateTo('returns');
   };
 
+  const handleAskSupportForOrder = (orderId) => {
+    setSupportOrderId(orderId || '');
+    navigateTo('support-studio');
+  };
+
   return (
     <div className="app-container">
-      {/* Global Navbar */}
+      <a href="#main-content" className="skip-link visually-hidden">
+        Skip to main content
+      </a>
+
       <Navbar
         currentPage={currentPage}
         onNavigate={navigateTo}
@@ -51,13 +109,20 @@ const AppContent = () => {
         onOpenAI={() => setIsAIOpen(true)}
       />
 
-      {/* Main Page Body */}
-      <main className="main-content">
+      <main id="main-content" tabIndex={-1} className="main-content">
         {currentPage === 'catalog' && (
           <CatalogPage
             onSelectProduct={handleSelectProduct}
             searchQuery={searchQuery}
             onOpenAI={() => setIsAIOpen(true)}
+            onNavigate={navigateTo}
+          />
+        )}
+
+        {currentPage === 'support-studio' && (
+          <SupportStudioPage
+            initialOrderId={supportOrderId}
+            onNavigate={navigateTo}
           />
         )}
 
@@ -78,6 +143,7 @@ const AppContent = () => {
         {currentPage === 'orders' && (
           <OrdersPage
             onNavigateToReturns={handleNavigateToReturns}
+            onAskSupportForOrder={handleAskSupportForOrder}
             onContinueShopping={() => navigateTo('catalog')}
           />
         )}
@@ -85,32 +151,24 @@ const AppContent = () => {
         {currentPage === 'returns' && (
           <ReturnsPortalPage
             preSelectedOrder={preSelectedOrder}
+            onOpenSupportStudio={() => navigateTo('support-studio')}
           />
         )}
 
-        {currentPage === 'dashboard' && (
-          <DashboardPage />
-        )}
+        {currentPage === 'dashboard' && <DashboardPage />}
       </main>
 
-      {/* Slide-Over Cart Drawer */}
       <CartDrawer onNavigateToCheckout={() => navigateTo('checkout')} />
 
-      {/* Floating AI Shopping Assistant Modal */}
       <AIAssistantModal
         isOpen={isAIOpen}
         onClose={() => setIsAIOpen(false)}
-        onSelectProduct={handleSelectProduct}
+        onOpenSupportStudio={() => navigateTo('support-studio')}
       />
 
-      {/* Auth Modal (Sign In / Sign Up) */}
       <AuthModal />
-
-      {/* Global Toast Alert Notifications */}
       <Toast />
-
-      {/* Footer */}
-      <Footer />
+      <Footer onNavigate={navigateTo} />
     </div>
   );
 };

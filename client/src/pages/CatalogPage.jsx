@@ -1,170 +1,207 @@
-import React, { useState, useEffect } from 'react';
-import { Sparkles, SlidersHorizontal, ArrowUpDown, Check, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useId } from 'react';
+import {
+  Sparkles,
+  SlidersHorizontal,
+  ArrowUpDown,
+  Check,
+  RefreshCw,
+  ShieldCheck,
+  Zap,
+  ArrowRight,
+  Database,
+} from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 import api from '../services/api';
+import { formatCurrency } from '../utils/currency';
 
-// Curated demo products with real Unsplash images matching the backend schema
 const DEFAULT_PRODUCTS = [
+  {
+    _id: 'prod_fast_1',
+    name: 'Anodized Aluminum MagSafe Desk Dock & Cable Organizer',
+    description: 'Precision CNC-machined weighted aluminum phone dock built for dual workstations. Eligible for 7-day fast-track autonomous refund (< ₹500).',
+    price: 449,
+    originalPrice: 699,
+    category: 'Accessories',
+    stock: 22,
+    rating: 4.8,
+    reviewsCount: 54,
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1586953208448-b95a79798f07?auto=format&fit=crop&w=700&q=80',
+  },
+  {
+    _id: 'prod_fast_2',
+    name: 'Braided 100W USB-C Kevlar Fast-Charge Cable (2m)',
+    description: 'High-flexibility nylon braided PD cable with E-marker chip and anodized connectors. Instant auto-refund eligible under ₹500.',
+    price: 349,
+    originalPrice: 499,
+    category: 'Accessories',
+    stock: 46,
+    rating: 4.9,
+    reviewsCount: 118,
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?auto=format&fit=crop&w=700&q=80',
+  },
   {
     _id: 'prod_1',
     name: 'Sony WH-1000XM5 Wireless Noise-Cancelling Headphones',
-    description: 'Industry-leading noise cancellation, crystal clear hands-free calling, up to 30-hour battery life.',
-    price: 349.99,
-    originalPrice: 399.99,
+    description: 'Flagship multi-microphone ANC headphones with 30-hour battery life and studio acoustic tuning.',
+    price: 24999,
+    originalPrice: 29990,
     category: 'Electronics',
     stock: 18,
     rating: 4.9,
     reviewsCount: 48,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80',
   },
   {
     _id: 'prod_2',
-    name: 'Apple Watch Ultra 2 GPS + Cellular Titanium Case',
-    description: 'Rugged and capable smartwatch with precision dual-frequency GPS, customizable action button, and 36h battery.',
-    price: 799.00,
-    originalPrice: 849.00,
+    name: 'Titanium Smart Chronograph Watch Ultra Series',
+    description: 'Aerospace titanium case with sapphire crystal, dual-frequency GPS, and 36-hour battery endurance.',
+    price: 18499,
+    originalPrice: 21999,
     category: 'Electronics',
-    stock: 8,
+    stock: 9,
     rating: 4.8,
     reviewsCount: 34,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=700&q=80',
   },
   {
     _id: 'prod_3',
-    name: 'Nike Air Zoom Pegasus 40 Running Shoes',
-    description: 'A springy ride for every run, familiar feel that returns to help you accomplish your personal goals.',
-    price: 130.00,
-    originalPrice: 160.00,
+    name: 'Nike Air Zoom Pegasus 40 Road Runners',
+    description: 'Responsive React foam midsole paired with dual Air Zoom units for daily distance tempo training.',
+    price: 8995,
+    originalPrice: 11495,
     category: 'Footwear',
     stock: 24,
     rating: 4.7,
     reviewsCount: 89,
-    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    _id: 'prod_4',
-    name: 'Logitech MX Master 3S Ergonomic Wireless Mouse',
-    description: 'Quiet clicks and 8K DPI any-surface tracking, MagSpeed electromagnetic scrolling with ultra-precision.',
-    price: 99.99,
-    originalPrice: 119.99,
-    category: 'Accessories',
-    stock: 35,
-    rating: 4.9,
-    reviewsCount: 112,
-    image: 'https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?auto=format&fit=crop&w=600&q=80',
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=80',
   },
   {
     _id: 'prod_5',
-    name: 'Keychron Q1 Pro Custom Mechanical Keyboard (QMK/VIA)',
-    description: 'Full aluminum body, wireless mechanical keyboard with double-gasket design and hot-swappable switches.',
-    price: 199.00,
-    originalPrice: 220.00,
+    name: 'Keychron Q1 Pro CNC Aluminum Mechanical Keyboard',
+    description: 'Hot-swappable QMK/VIA wireless mechanical keyboard featuring double-gasket acoustic dampening.',
+    price: 14999,
+    originalPrice: 16999,
     category: 'Accessories',
-    stock: 4, // Low stock demo
+    stock: 4,
     rating: 4.9,
     reviewsCount: 65,
-    image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=600&q=80',
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=700&q=80',
   },
   {
     _id: 'prod_6',
-    name: 'Minimalist Matte Ceramic Smart Mug & Warmer',
-    description: 'Maintains your beverage at the exact preferred drinking temperature with smartphone app control.',
-    price: 129.99,
-    originalPrice: 149.99,
+    name: 'Minimalist Matte Ceramic Espresso Pouring Mug',
+    description: 'Heavy-walled architectural ceramic mug retaining thermal warmth cleanly during deep focus sprints.',
+    price: 475,
+    originalPrice: 650,
     category: 'Home',
-    stock: 12,
-    rating: 4.6,
-    reviewsCount: 29,
-    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
+    stock: 15,
+    rating: 4.7,
+    reviewsCount: 39,
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=700&q=80',
   },
   {
     _id: 'prod_7',
-    name: 'Peak Design Everyday Backpack 20L (Charcoal)',
-    description: 'Iconic, award-winning pack for everyday and photo carry, weatherproof 100% recycled nylon canvas shell.',
-    price: 279.95,
-    originalPrice: 299.95,
+    name: 'Everyday Weatherproof Commuter Backpack 20L',
+    description: 'Recycled ballistic canvas commuter carry with modular origami laptop dividers.',
+    price: 6499,
+    originalPrice: 7999,
     category: 'Fashion',
-    stock: 0, // Out of stock demo
+    stock: 0,
     rating: 4.8,
     reviewsCount: 42,
-    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=600&q=80',
-  },
-  {
-    _id: 'prod_8',
-    name: 'Sony PlayStation 5 DualSense Wireless Controller',
-    description: 'Immersive haptic feedback, dynamic adaptive triggers, and built-in microphone integrated in iconic design.',
-    price: 69.99,
-    originalPrice: 79.99,
-    category: 'Electronics',
-    stock: 40,
-    rating: 4.9,
-    reviewsCount: 230,
-    image: 'https://images.unsplash.com/photo-1606318801954-d46846fe56a8?auto=format&fit=crop&w=600&q=80',
+    isReturnable: true,
+    returnWindowDays: 7,
+    image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=700&q=80',
   },
 ];
 
 const CATEGORIES = ['All', 'Electronics', 'Footwear', 'Accessories', 'Fashion', 'Home'];
 
-const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI }) => {
+const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => {
+  const maxPriceId = useId();
+  const sortSelectId = useId();
+  const inStockId = useId();
+  const fastTrackId = useId();
+
   const [products, setProducts] = useState(DEFAULT_PRODUCTS);
+  const [dataSource, setDataSource] = useState('preview'); // 'live-db' | 'preview'
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [maxPrice, setMaxPrice] = useState(1000);
+  const [maxPrice, setMaxPrice] = useState(30000);
   const [minRating, setMinRating] = useState(0);
   const [onlyInStock, setOnlyInStock] = useState(false);
+  const [onlyFastTrack, setOnlyFastTrack] = useState(false);
   const [sortBy, setSortBy] = useState('recommended');
   const [loading, setLoading] = useState(false);
 
-  // Attempt backend products lookup + fallback to rich public DummyJSON catalog
   useEffect(() => {
     const fetchProducts = async () => {
       try {
         setLoading(true);
         const res = await api.get('/products');
-        if (res.data && res.data.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        if (res.data?.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
           setProducts(res.data.data);
+          setDataSource('live-db');
           return;
         }
       } catch (err) {
-        console.log('Backend products offline, querying public product stream...');
+        // Fall through to demo stream cleanly
       }
 
-      // Fetch 40+ rich products dynamically from DummyJSON (Free Public Ecommerce API)
       try {
-        const response = await fetch('https://dummyjson.com/products?limit=40');
+        const response = await fetch('https://dummyjson.com/products?limit=24');
         const data = await response.json();
         if (data && Array.isArray(data.products) && data.products.length > 0) {
           const mapped = data.products.map((p) => {
             let cat = 'Accessories';
             const rawCat = (p.category || '').toLowerCase();
-            if (rawCat.includes('smart') || rawCat.includes('laptop') || rawCat.includes('tablet') || rawCat.includes('electronic')) {
+            if (rawCat.includes('smart') || rawCat.includes('laptop') || rawCat.includes('tablet')) {
               cat = 'Electronics';
             } else if (rawCat.includes('shoe')) {
               cat = 'Footwear';
-            } else if (rawCat.includes('dress') || rawCat.includes('shirt') || rawCat.includes('top') || rawCat.includes('fashion')) {
+            } else if (rawCat.includes('dress') || rawCat.includes('shirt') || rawCat.includes('bag')) {
               cat = 'Fashion';
-            } else if (rawCat.includes('home') || rawCat.includes('furniture') || rawCat.includes('kitchen') || rawCat.includes('grocer')) {
+            } else if (rawCat.includes('home') || rawCat.includes('furniture') || rawCat.includes('kitchen')) {
               cat = 'Home';
             }
+
+            const inrPrice = Math.max(249, Math.round(Number(p.price || 10) * 85));
+            const isNonReturnable = rawCat.includes('beauty') || rawCat.includes('fragrance') || rawCat.includes('grocer');
 
             return {
               _id: `dj_${p.id}`,
               name: p.title,
               description: p.description,
-              price: p.price,
-              originalPrice: Number((p.price * (1 + (p.discountPercentage || 15) / 100)).toFixed(2)),
+              price: inrPrice,
+              originalPrice: Math.round(inrPrice * (1 + (p.discountPercentage || 14) / 100)),
               category: cat,
               stock: p.stock || 20,
               rating: Number(p.rating?.toFixed(1) || 4.5),
-              reviewsCount: (p.reviews && p.reviews.length * 12) || Math.floor(p.price * 1.5) + 8,
-              image: p.thumbnail || (p.images && p.images[0]) || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600',
+              reviewsCount: (p.reviews && p.reviews.length * 10) || 18,
+              isReturnable: !isNonReturnable,
+              finalSale: isNonReturnable,
+              returnWindowDays: isNonReturnable ? 0 : 7,
+              image: p.thumbnail || p.images?.[0],
             };
           });
 
-          // Combine with DEFAULT_PRODUCTS for maximum variety
           setProducts([...DEFAULT_PRODUCTS, ...mapped]);
         }
-      } catch (fErr) {
-        console.log('Using preloaded fallback catalog dataset:', fErr.message);
+      } catch (err) {
+        // Keep DEFAULT_PRODUCTS
       } finally {
         setLoading(false);
       }
@@ -173,267 +210,282 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI }) => {
     fetchProducts();
   }, []);
 
-  // Filter & Sort Logic
-  const filteredProducts = products.filter((p) => {
-    // Search query
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const matchName = (p.name || p.title || '').toLowerCase().includes(q);
-      const matchDesc = (p.description || '').toLowerCase().includes(q);
-      const matchCat = (p.category || '').toLowerCase().includes(q);
-      if (!matchName && !matchDesc && !matchCat) return false;
-    }
+  const filteredProducts = products
+    .filter((p) => {
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        const matchName = (p.name || p.title || '').toLowerCase().includes(q);
+        const matchDesc = (p.description || '').toLowerCase().includes(q);
+        const matchCat = (p.category || '').toLowerCase().includes(q);
+        if (!matchName && !matchDesc && !matchCat) return false;
+      }
 
-    // Category
-    if (selectedCategory !== 'All' && (p.category || '').toLowerCase() !== selectedCategory.toLowerCase()) {
-      return false;
-    }
+      if (selectedCategory !== 'All' && (p.category || '').toLowerCase() !== selectedCategory.toLowerCase()) {
+        return false;
+      }
 
-    // Price
-    if (p.price > maxPrice) return false;
+      if (Number(p.price) > maxPrice) return false;
 
-    // Rating
-    const r = p.rating || p.averageRating || 0;
-    if (r < minRating) return false;
+      if ((p.rating || p.averageRating || 0) < minRating) return false;
 
-    // Stock
-    if (onlyInStock && (p.stock !== undefined ? p.stock : 10) <= 0) return false;
+      if (onlyInStock && (p.stock !== undefined ? p.stock : 10) <= 0) return false;
 
-    return true;
-  });
+      if (onlyFastTrack && (Number(p.price) >= 500 || p.isReturnable === false || p.finalSale)) {
+        return false;
+      }
 
-  // Sort
-  filteredProducts.sort((a, b) => {
-    if (sortBy === 'price-low') return a.price - b.price;
-    if (sortBy === 'price-high') return b.price - a.price;
-    if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
-    return 0;
-  });
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'price-low') return a.price - b.price;
+      if (sortBy === 'price-high') return b.price - a.price;
+      if (sortBy === 'rating') return (b.rating || 0) - (a.rating || 0);
+      return 0;
+    });
 
   const resetFilters = () => {
     setSelectedCategory('All');
-    setMaxPrice(1000);
+    setMaxPrice(30000);
     setMinRating(0);
     setOnlyInStock(false);
+    setOnlyFastTrack(false);
     setSortBy('recommended');
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Hero Banner */}
-      <div
-        className="glass-panel"
-        style={{
-          position: 'relative',
-          padding: '48px 36px',
-          borderRadius: 'var(--radius-xl)',
-          overflow: 'hidden',
-          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(217, 70, 239, 0.1) 100%)',
-          border: '1px solid var(--border-medium)',
-        }}
-      >
-        <div style={{ maxWidth: '650px', position: 'relative', zIndex: 2 }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: 'var(--radius-full)',
-              background: 'rgba(99, 102, 241, 0.2)',
-              border: '1px solid rgba(99, 102, 241, 0.4)',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              color: 'var(--accent-secondary)',
-              marginBottom: '16px',
-            }}
-          >
-            <Sparkles size={14} /> NexStore 2026 Spring Release
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
+      {/* Editorial Bento Hero */}
+      <section className="bento-hero">
+        <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '20px' }}>
+          <div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+              <span className="badge badge-success">
+                <Zap size={12} aria-hidden="true" /> Event-Driven Saga
+              </span>
+              <span className="badge badge-info">
+                <ShieldCheck size={12} aria-hidden="true" /> Policy-Grounded AI
+              </span>
+            </div>
+
+            <h1 style={{ fontSize: 'clamp(1.9rem, 4vw, 2.95rem)', letterSpacing: '-0.035em', lineHeight: 1.08 }}>
+              Smart Storefront. <br />
+              <span className="gradient-text">Deterministic Guardrails.</span>
+            </h1>
+
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.98rem', lineHeight: 1.65, maxWidth: '58ch', marginTop: '14px' }}>
+              Explore hardware, gear &amp; accessories across 11 distributed microservices—backed by real-time inventory locking, RabbitMQ event choreography, and our Policy-Grounded Support Agent.
+            </p>
           </div>
 
-          <h1 style={{ fontSize: '2.5rem', lineHeight: 1.15, marginBottom: '14px', letterSpacing: '-0.03em' }}>
-            Next-Gen Microservices <br />
-            <span className="gradient-text">Shopping Experience</span>
-          </h1>
-
-          <p style={{ fontSize: '1rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '24px' }}>
-            Powered by asynchronous event-driven choreography, real-time inventory locking, and an autonomous AI ReAct Shopping Assistant. Use code <strong style={{ color: 'var(--accent-primary)' }}>SAVE20</strong> at checkout for 20% off!
-          </p>
-
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <button
-              onClick={() => {
-                const el = document.getElementById('catalog-grid');
-                el?.scrollIntoView({ behavior: 'smooth' });
-              }}
+              type="button"
+              onClick={() => document.getElementById('catalog-grid')?.scrollIntoView({ behavior: 'smooth' })}
               className="btn btn-primary btn-lg"
             >
-              Explore Products
+              Browse Catalog
             </button>
-            <button onClick={onOpenAI} className="btn btn-secondary btn-lg">
-              <Sparkles size={18} color="var(--accent-secondary)" /> Ask AI Assistant
+            <button
+              type="button"
+              onClick={() => onNavigate?.('support-studio')}
+              className="btn btn-coral btn-lg"
+            >
+              <ShieldCheck size={18} aria-hidden="true" /> Support &amp; Policy Studio
+            </button>
+            <button type="button" onClick={onOpenAI} className="btn btn-secondary btn-lg">
+              <Sparkles size={17} color="var(--accent-primary)" aria-hidden="true" /> Ask AI Copilot
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Category Pills Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          overflowX: 'auto',
-          paddingBottom: '4px',
-        }}
-      >
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            style={{
-              padding: '8px 18px',
-              borderRadius: 'var(--radius-full)',
-              fontSize: '0.88rem',
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
-              background: selectedCategory === cat ? 'var(--accent-gradient)' : 'var(--bg-secondary)',
-              color: selectedCategory === cat ? '#ffffff' : 'var(--text-secondary)',
-              border: `1px solid ${selectedCategory === cat ? 'transparent' : 'var(--border-subtle)'}`,
-              boxShadow: selectedCategory === cat ? 'var(--shadow-glow)' : 'none',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+        {/* Right Bento Telemetry / Feature Tiles */}
+        <div style={{ position: 'relative', zIndex: 1, display: 'grid', gap: '12px', alignContent: 'space-between' }}>
+          <div className="surface-card" style={{ padding: '16px 18px', borderColor: 'var(--border-medium)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <span className="badge badge-success mono">POL-RET-001</span>
+              <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                Autonomous SLA
+              </span>
+            </div>
+            <h2 style={{ fontSize: '0.98rem', marginBottom: '4px' }}>Instant Fast-Track Refunds &lt; ₹500</h2>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Prepaid orders under ₹500 within 7 days of delivery pass deterministic verification automatically; higher amounts escalate to Human-in-the-Loop review.
+            </p>
+          </div>
 
-      {/* Main Layout: Filters Sidebar + Products Grid */}
-      <div id="catalog-grid" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '28px' }}>
-        {/* Filter Sidebar */}
-        <aside
-          className="glass-panel"
-          style={{
-            padding: '24px',
-            borderRadius: 'var(--radius-lg)',
-            height: 'fit-content',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '24px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
-            <h3 style={{ fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <SlidersHorizontal size={18} /> Filters
-            </h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <button
-              onClick={resetFilters}
-              style={{ fontSize: '0.75rem', color: 'var(--accent-primary)', fontWeight: 600 }}
+              type="button"
+              onClick={() => {
+                setOnlyFastTrack(true);
+                document.getElementById('catalog-grid')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="surface-card card-lift"
+              style={{ padding: '14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '6px' }}
             >
-              Reset All
+              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                QUICK FILTER
+              </span>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Items Under ₹500</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                Test instant refund flow <ArrowRight size={12} aria-hidden="true" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate?.('support-studio')}
+              className="surface-card card-lift"
+              style={{ padding: '14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '6px' }}
+            >
+              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--accent-coral)', fontWeight: 700 }}>
+                HYBRID RAG
+              </span>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Policy Rulebook</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                Search 9 cited rules <ArrowRight size={12} aria-hidden="true" />
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Category Pills + Catalog Data Source Indicator */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}>
+          {CATEGORIES.map((cat) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedCategory(cat)}
+                className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ borderRadius: 'var(--radius-full)' }}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="badge badge-neutral mono" style={{ textTransform: 'none' }}>
+          <Database size={12} aria-hidden="true" />
+          {dataSource === 'live-db' ? 'Live Product-Service DB' : 'Storefront Demo Stream (Add DB items via Admin Ops)'}
+        </span>
+      </div>
+
+      {/* Main Catalog Grid */}
+      <div id="catalog-grid" className="catalog-layout">
+        {/* Sidebar Filters */}
+        <aside className="surface-card" style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
+            <h2 style={{ fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <SlidersHorizontal size={16} aria-hidden="true" /> Refine Catalog
+            </h2>
+            <button
+              type="button"
+              onClick={resetFilters}
+              style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-primary)' }}
+            >
+              Reset
             </button>
           </div>
 
-          {/* Price Range */}
-          <div>
-            <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>
-              Max Price: <strong style={{ color: 'var(--text-primary)' }}>${maxPrice}</strong>
+          <div className="field-group">
+            <label htmlFor={maxPriceId} className="field-label">
+              Max Price: <span className="mono" style={{ color: 'var(--text-primary)' }}>{formatCurrency(maxPrice)}</span>
             </label>
             <input
+              id={maxPriceId}
               type="range"
-              min="20"
-              max="1000"
-              step="10"
+              min="250"
+              max="30000"
+              step="250"
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
-              style={{ width: '100%', accentColor: 'var(--accent-primary)' }}
+              style={{ width: '100%' }}
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-              <span>$20</span>
-              <span>$1000</span>
+            <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              <span>₹250</span>
+              <span>₹30,000</span>
             </div>
           </div>
 
-          {/* Minimum Rating */}
-          <div>
-            <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>
+          <fieldset style={{ border: 'none', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <legend className="field-label" style={{ marginBottom: '4px' }}>
               Minimum Rating
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {[
-                { label: 'All Ratings', value: 0 },
-                { label: '4.5★ & Above', value: 4.5 },
-                { label: '4.0★ & Above', value: 4.0 },
-              ].map((r) => (
-                <button
-                  key={r.value}
-                  type="button"
-                  onClick={() => setMinRating(r.value)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    borderRadius: 'var(--radius-sm)',
-                    fontSize: '0.82rem',
-                    background: minRating === r.value ? 'rgba(99, 102, 241, 0.15)' : 'transparent',
-                    color: minRating === r.value ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                    border: `1px solid ${minRating === r.value ? 'rgba(99, 102, 241, 0.3)' : 'transparent'}`,
-                    textAlign: 'left',
-                  }}
-                >
-                  <span>{r.label}</span>
-                  {minRating === r.value && <Check size={14} />}
-                </button>
-              ))}
-            </div>
-          </div>
+            </legend>
+            {[
+              { label: 'All Ratings', value: 0 },
+              { label: '4.5★ & Above', value: 4.5 },
+              { label: '4.0★ & Above', value: 4.0 },
+            ].map((r) => (
+              <button
+                key={r.value}
+                type="button"
+                aria-pressed={minRating === r.value}
+                onClick={() => setMinRating(r.value)}
+                className={`btn btn-sm ${minRating === r.value ? 'btn-primary' : 'btn-ghost'}`}
+                style={{ justifyContent: 'space-between', width: '100%' }}
+              >
+                <span>{r.label}</span>
+                {minRating === r.value && <Check size={14} aria-hidden="true" />}
+              </button>
+            ))}
+          </fieldset>
 
-          {/* In Stock Only Toggle */}
-          <div>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '0.85rem',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
-            >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-subtle)', paddingTop: '14px' }}>
+            <label htmlFor={inStockId} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
               <input
+                id={inStockId}
                 type="checkbox"
                 checked={onlyInStock}
                 onChange={(e) => setOnlyInStock(e.target.checked)}
-                style={{ width: '16px', height: '16px', accentColor: 'var(--accent-primary)' }}
+                style={{ width: '16px', height: '16px' }}
               />
-              <span>In-Stock Only</span>
+              <span>In-stock items only</span>
+            </label>
+
+            <label htmlFor={fastTrackId} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input
+                id={fastTrackId}
+                type="checkbox"
+                checked={onlyFastTrack}
+                onChange={(e) => setOnlyFastTrack(e.target.checked)}
+                style={{ width: '16px', height: '16px' }}
+              />
+              <span>Fast-Track Refund (&lt; ₹500)</span>
             </label>
           </div>
         </aside>
 
-        {/* Products Grid Section */}
+        {/* Product List */}
         <section>
-          {/* Header & Sort Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-            <div>
-              <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                Showing <strong style={{ color: 'var(--text-primary)' }}>{filteredProducts.length}</strong> items
-                {searchQuery && ` for "${searchQuery}"`}
-              </span>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
+            <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              {loading ? 'Refreshing catalog...' : (
+                <>
+                  Showing <strong className="mono" style={{ color: 'var(--text-primary)' }}>{filteredProducts.length}</strong> products
+                  {searchQuery && ` matching "${searchQuery}"`}
+                </>
+              )}
+            </span>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ArrowUpDown size={16} color="var(--text-muted)" />
+              <ArrowUpDown size={15} color="var(--text-muted)" aria-hidden="true" />
+              <label htmlFor={sortSelectId} className="visually-hidden">
+                Sort products
+              </label>
               <select
+                id={sortSelectId}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 className="input-field"
-                style={{ height: '36px', padding: '4px 12px', fontSize: '0.85rem', width: 'auto' }}
+                style={{ width: 'auto', minHeight: '36px', padding: '4px 12px', fontSize: '0.84rem' }}
               >
-                <option value="recommended">Featured / Recommended</option>
+                <option value="recommended">Featured</option>
                 <option value="price-low">Price: Low to High</option>
                 <option value="price-high">Price: High to Low</option>
                 <option value="rating">Highest Rated</option>
@@ -441,33 +493,30 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI }) => {
             </div>
           </div>
 
-          {/* Product Cards Grid */}
           {filteredProducts.length === 0 ? (
-            <div
-              className="glass-panel"
-              style={{
-                padding: '60px 20px',
-                textAlign: 'center',
-                borderRadius: 'var(--radius-lg)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <h3 style={{ fontSize: '1.2rem', color: 'var(--text-primary)', marginBottom: '8px' }}>No products found</h3>
-              <p style={{ fontSize: '0.9rem', marginBottom: '20px' }}>Try adjusting your filters or search terms to find what you are looking for.</p>
-              <button onClick={resetFilters} className="btn btn-secondary btn-sm">
-                <RefreshCw size={14} /> Clear All Filters
+            <div className="surface-card" style={{ padding: '56px 20px', textAlign: 'center' }}>
+              <h2 style={{ fontSize: '1.15rem', marginBottom: '8px' }}>No matching products</h2>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '18px' }}>
+                Adjust your price cap, category, or search term to view products.
+              </p>
+              <button type="button" onClick={resetFilters} className="btn btn-secondary btn-sm">
+                <RefreshCw size={14} aria-hidden="true" /> Clear All Filters
               </button>
             </div>
           ) : (
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(255px, 1fr))',
                 gap: '20px',
               }}
             >
               {filteredProducts.map((product) => (
-                <ProductCard key={product._id || product.id} product={product} onSelect={onSelectProduct} />
+                <ProductCard
+                  key={product._id || product.id}
+                  product={product}
+                  onSelect={onSelectProduct}
+                />
               ))}
             </div>
           )}

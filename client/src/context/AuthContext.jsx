@@ -9,7 +9,7 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem('nexstore_token'));
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState('signin'); // 'signin' or 'signup'
+  const [authModalMode, setAuthModalMode] = useState('signin');
   const { addToast } = useToast();
 
   useEffect(() => {
@@ -20,16 +20,23 @@ export const AuthProvider = ({ children }) => {
         if (storedUser) {
           try {
             setUser(JSON.parse(storedUser));
-          } catch (e) {}
+          } catch {
+            // Ignore malformed local state
+          }
         }
         try {
           const res = await api.get('/auth/profile');
-          if (res.data && res.data.data) {
+          if (res.data?.data) {
             setUser(res.data.data);
             localStorage.setItem('nexstore_user', JSON.stringify(res.data.data));
           }
         } catch (err) {
-          console.warn('Backend profile check skipped, using active user state:', err.message);
+          if (err?.response?.status === 401) {
+            localStorage.removeItem('nexstore_token');
+            localStorage.removeItem('nexstore_user');
+            setToken(null);
+            setUser(null);
+          }
         }
       }
       setLoading(false);
@@ -41,73 +48,48 @@ export const AuthProvider = ({ children }) => {
   const signin = async (email, password) => {
     try {
       const res = await api.post('/auth/signin', { email, password });
-      const jwtToken = res.data?.data?.token || `jwt_${Date.now()}`;
+      const jwtToken = res.data?.data?.token;
       const userData = res.data?.data?.user || { name: email.split('@')[0], email, role: 'customer' };
+
+      if (!jwtToken) {
+        throw new Error('Authentication server did not return a valid session token.');
+      }
 
       localStorage.setItem('nexstore_token', jwtToken);
       localStorage.setItem('nexstore_user', JSON.stringify(userData));
       setToken(jwtToken);
       setUser(userData);
       setIsAuthModalOpen(false);
-      addToast(`Welcome back, ${userData.name || userData.email}!`, 'success');
+      addToast(`Signed in as ${userData.name || userData.email}`, 'success');
       return { success: true };
     } catch (error) {
-      // If backend is offline or static hosting on Render, provide instant demo session
-      if (!error.response || error.response.status === 404 || typeof error.response.data === 'string') {
-        const demoUser = {
-          name: email.split('@')[0],
-          email,
-          role: email.includes('admin') ? 'admin' : email.includes('vendor') ? 'vendor' : 'customer',
-        };
-        const demoToken = `token_${Date.now()}`;
-        localStorage.setItem('nexstore_token', demoToken);
-        localStorage.setItem('nexstore_user', JSON.stringify(demoUser));
-        setToken(demoToken);
-        setUser(demoUser);
-        setIsAuthModalOpen(false);
-        addToast(`Welcome back, ${demoUser.name}!`, 'success');
-        return { success: true };
-      }
-
-      const msg = error.response?.data?.message || error.response?.data?.error || 'Invalid credentials';
-      addToast(msg, 'danger');
+      const msg = error.response?.data?.message || error.response?.data?.error || error.message || 'Sign in failed';
+      addToast(msg, 'error');
       return { success: false, error: msg };
     }
   };
 
   const signup = async ({ name, email, password, role = 'customer' }) => {
+    const safeRole = role === 'vendor' ? 'vendor' : 'customer';
     try {
-      const res = await api.post('/auth/signup', { name, email, password, role });
-      const jwtToken = res.data?.data?.token || `jwt_${Date.now()}`;
-      const userData = res.data?.data?.user || { name: name || email.split('@')[0], email, role };
+      const res = await api.post('/auth/signup', { name, email, password, role: safeRole });
+      const jwtToken = res.data?.data?.token;
+      const userData = res.data?.data?.user || { name: name || email.split('@')[0], email, role: safeRole };
+
+      if (!jwtToken) {
+        throw new Error('Registration did not return a valid session token.');
+      }
 
       localStorage.setItem('nexstore_token', jwtToken);
       localStorage.setItem('nexstore_user', JSON.stringify(userData));
       setToken(jwtToken);
       setUser(userData);
       setIsAuthModalOpen(false);
-      addToast('Account created successfully!', 'success');
+      addToast('Account created and signed in!', 'success');
       return { success: true };
     } catch (error) {
-      // If backend is offline or static hosting on Render, provide instant demo session
-      if (!error.response || error.response.status === 404 || typeof error.response.data === 'string') {
-        const demoUser = {
-          name: name || email.split('@')[0],
-          email,
-          role,
-        };
-        const demoToken = `token_${Date.now()}`;
-        localStorage.setItem('nexstore_token', demoToken);
-        localStorage.setItem('nexstore_user', JSON.stringify(demoUser));
-        setToken(demoToken);
-        setUser(demoUser);
-        setIsAuthModalOpen(false);
-        addToast(`Account created for ${demoUser.name}!`, 'success');
-        return { success: true };
-      }
-
-      const msg = error.response?.data?.message || error.response?.data?.error || 'Registration failed';
-      addToast(msg, 'danger');
+      const msg = error.response?.data?.message || error.response?.data?.error || error.message || 'Registration failed';
+      addToast(msg, 'error');
       return { success: false, error: msg };
     }
   };
@@ -117,7 +99,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('nexstore_user');
     setToken(null);
     setUser(null);
-    addToast('You have been logged out.', 'info');
+    addToast('You have been signed out.', 'info');
   };
 
   const openAuthModal = (mode = 'signin') => {

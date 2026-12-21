@@ -1,21 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShoppingBag, Check, ShieldCheck, Truck, RotateCcw, ThumbsUp, ThumbsDown, MessageSquare } from 'lucide-react';
+import React, { useState, useEffect, useId } from 'react';
+import {
+  ArrowLeft,
+  ShoppingBag,
+  Check,
+  ShieldCheck,
+  Truck,
+  RotateCcw,
+  ThumbsUp,
+  ThumbsDown,
+  MessageSquare,
+  Trash2,
+  Minus,
+  Plus,
+  Ban,
+} from 'lucide-react';
 import StarRating from '../components/StarRating';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+import { formatCurrency, formatDate } from '../utils/currency';
 
 const ProductDetailPage = ({ product, onBack }) => {
   const { addToCart } = useCart();
   const { user, isAuthenticated, openAuthModal } = useAuth();
   const { addToast } = useToast();
 
+  const titleInputId = useId();
+  const commentInputId = useId();
+
   const [quantity, setQuantity] = useState(1);
   const [liveStock, setLiveStock] = useState(product?.stock !== undefined ? product.stock : 25);
   const [isAdded, setIsAdded] = useState(false);
 
-  // Reviews state
   const [reviews, setReviews] = useState([]);
   const [newRating, setNewRating] = useState(5);
   const [newTitle, setNewTitle] = useState('');
@@ -25,65 +42,46 @@ const ProductDetailPage = ({ product, onBack }) => {
 
   const productId = product._id || product.id;
 
-  // Live Inventory lookup
   useEffect(() => {
-    const fetchLiveInventory = async () => {
-      try {
-        const res = await api.get(`/inventory/${productId}`);
-        if (res.data && res.data.data && res.data.data.quantity !== undefined) {
+    api
+      .get(`/inventory/${productId}`)
+      .then((res) => {
+        if (res.data?.data?.quantity !== undefined) {
           setLiveStock(res.data.data.quantity);
         }
-      } catch (err) {
-        // Use initial product stock
-      }
-    };
-
-    fetchLiveInventory();
+      })
+      .catch(() => {});
   }, [productId]);
 
-  // Fetch reviews from Review-Service
   useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const res = await api.get(`/reviews/product/${productId}`);
-        if (res.data && res.data.data && Array.isArray(res.data.data)) {
+    api
+      .get(`/reviews/product/${productId}`)
+      .then((res) => {
+        if (res.data?.data && Array.isArray(res.data.data)) {
           setReviews(res.data.data);
         }
-      } catch (err) {
-        // Fallback demo reviews
+      })
+      .catch(() => {
         setReviews([
           {
-            _id: 'rev_1',
-            userName: 'David Miller',
+            _id: 'rev_demo_1',
+            userName: 'Ananya Verma',
             rating: 5,
-            title: 'Exceeded all my expectations!',
-            comment: 'The build quality and responsiveness are top-tier. Shipped very fast and arrived in pristine packaging.',
+            title: 'Clean build quality and fast shipping',
+            comment: 'Arrived well packed and performs reliably right out of the box.',
             isVerifiedPurchase: true,
-            helpfulVotes: { helpful: 8, unhelpful: 0 },
-            createdAt: '2026-08-15',
-          },
-          {
-            _id: 'rev_2',
-            userName: 'Elena Rostova',
-            rating: 4,
-            title: 'Great value and sleek design',
-            comment: 'Battery life and performance are great. Highly recommended for daily productivity and work setups.',
-            isVerifiedPurchase: true,
-            helpfulVotes: { helpful: 3, unhelpful: 1 },
-            createdAt: '2026-08-10',
+            helpfulVotes: { helpful: 6, unhelpful: 0 },
+            createdAt: '2026-12-10T10:00:00Z',
           },
         ]);
-      }
-    };
-
-    fetchReviews();
+      });
   }, [productId]);
 
   const handleAddToCart = () => {
     if (liveStock <= 0) return;
     addToCart(product, quantity);
     setIsAdded(true);
-    setTimeout(() => setIsAdded(false), 1500);
+    setTimeout(() => setIsAdded(false), 1400);
   };
 
   const handleVote = async (reviewId, voteType) => {
@@ -91,14 +89,13 @@ const ProductDetailPage = ({ product, onBack }) => {
     const apiVoteType = keyLower === 'unhelpful' ? 'UNHELPFUL' : 'HELPFUL';
 
     if (votedReviews[reviewId]) {
-      addToast('You have already voted on this review', 'info');
+      addToast('You have already voted on this review.', 'info');
       return;
     }
 
     try {
       await api.post(`/reviews/${reviewId}/vote`, { voteType: apiVoteType });
       setVotedReviews((prev) => ({ ...prev, [reviewId]: keyLower }));
-
       setReviews((prev) =>
         prev.map((r) => {
           if (r._id === reviewId) {
@@ -114,9 +111,19 @@ const ProductDetailPage = ({ product, onBack }) => {
           return r;
         })
       );
-      addToast('Thank you for your feedback!', 'success');
+      addToast('Feedback recorded.', 'success');
     } catch (err) {
-      addToast(err?.response?.data?.message || 'Failed to record vote.', 'error');
+      addToast(err?.response?.data?.message || 'Sign in to vote on product reviews.', 'error');
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    try {
+      await api.delete(`/reviews/${reviewId}`);
+      setReviews((prev) => prev.filter((r) => r._id !== reviewId));
+      addToast('Review deleted.', 'info');
+    } catch (err) {
+      addToast(err?.response?.data?.message || 'Unable to delete review.', 'error');
     }
   };
 
@@ -127,35 +134,33 @@ const ProductDetailPage = ({ product, onBack }) => {
       return;
     }
     if (!newComment.trim()) {
-      addToast('Please write a review comment', 'warning');
+      addToast('Please write a review comment.', 'warning');
       return;
     }
 
     setSubmittingReview(true);
     try {
-      const payload = {
+      const res = await api.post('/reviews', {
         productId,
         rating: newRating,
-        title: newTitle || 'Customer Review',
-        comment: newComment,
-      };
-
-      const res = await api.post('/reviews', payload);
+        title: newTitle.trim() || 'Customer Review',
+        comment: newComment.trim(),
+      });
       const created = res.data?.data || {
         _id: `rev-${Date.now()}`,
         userName: user.name || user.email,
+        userId: user.id || user.userId || user._id,
         rating: newRating,
-        title: newTitle || 'Verified Review',
-        comment: newComment,
-        isVerifiedPurchase: true,
+        title: newTitle.trim() || 'Customer Review',
+        comment: newComment.trim(),
+        isVerifiedPurchase: false,
         helpfulVotes: { helpful: 0, unhelpful: 0 },
         createdAt: new Date().toISOString(),
       };
-
       setReviews((prev) => [created, ...prev]);
-      setNewComment('');
       setNewTitle('');
-      addToast('Review submitted successfully!', 'success');
+      setNewComment('');
+      addToast('Review submitted!', 'success');
     } catch (error) {
       addToast(error?.response?.data?.message || 'Failed to submit review.', 'error');
     } finally {
@@ -165,105 +170,108 @@ const ProductDetailPage = ({ product, onBack }) => {
 
   const isOutOfStock = liveStock <= 0;
   const isLowStock = liveStock > 0 && liveStock <= 5;
+  const isNonReturnable = product.finalSale || product.isReturnable === false;
+  const isFastTrack = !isNonReturnable && Number(product.price) < 500;
+  const currentUserId = user?.id || user?.userId || user?._id;
   const image =
     product.image ||
     product.imageUrl ||
+    product.images?.[0] ||
     'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Back Button */}
       <div>
-        <button
-          onClick={onBack}
-          className="btn btn-secondary btn-sm"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-        >
-          <ArrowLeft size={16} /> Back to Catalog
+        <button type="button" onClick={onBack} className="btn btn-secondary btn-sm">
+          <ArrowLeft size={15} aria-hidden="true" /> Back to Catalog
         </button>
       </div>
 
-      {/* Main Product Showcase Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1fr) minmax(320px, 1fr)', gap: '40px' }}>
-        {/* Left: Product Image */}
+      <section className="product-detail-grid">
         <div
-          className="glass-panel"
-          style={{
-            borderRadius: 'var(--radius-xl)',
-            overflow: 'hidden',
-            height: '460px',
-            position: 'relative',
-            background: 'var(--bg-secondary)',
-          }}
+          className="surface-card"
+          style={{ overflow: 'hidden', position: 'relative', minHeight: '360px', maxHeight: '480px', background: 'var(--bg-tertiary)' }}
         >
           <img
             src={image}
-            alt={product.name}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            alt={product.name || product.title}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
-
           <div style={{ position: 'absolute', top: '16px', left: '16px' }}>
             {isOutOfStock ? (
               <span className="badge badge-danger">Out of Stock</span>
             ) : isLowStock ? (
-              <span className="badge badge-warning">Only {liveStock} Left in Stock</span>
+              <span className="badge badge-warning">Low Stock · {liveStock} Left</span>
             ) : (
-              <span className="badge badge-success">Live Stock: {liveStock} Units</span>
+              <span className="badge badge-success">Live Stock · {liveStock} Units</span>
             )}
           </div>
         </div>
 
-        {/* Right: Product Details & Purchase Actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div>
-            <span
-              style={{
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                color: 'var(--accent-secondary)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
-              }}
-            >
-              {product.category || 'Electronics'}
+            <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-primary)', textTransform: 'uppercase' }}>
+              {product.category || 'Catalog'} · ID {String(productId).slice(-8)}
             </span>
-            <h1 style={{ fontSize: '1.8rem', marginTop: '6px', lineHeight: 1.25 }}>
+            <h1 style={{ fontSize: 'clamp(1.5rem, 3vw, 2.1rem)', marginTop: '6px' }}>
               {product.name || product.title}
             </h1>
           </div>
 
-          {/* Ratings Summary */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <StarRating rating={product.rating || 4.8} size={18} />
-            <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>{product.rating || 4.8} / 5.0</span>
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              ({reviews.length} customer reviews)
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <StarRating rating={product.rating || 4.7} size={17} />
+            <span className="mono" style={{ fontSize: '0.88rem', fontWeight: 700 }}>{product.rating || 4.7} / 5.0</span>
+            <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>({reviews.length} reviews)</span>
           </div>
 
-          {/* Price */}
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
-            <div style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              ${Number(product.price).toFixed(2)}
-            </div>
+            <span className="mono" style={{ fontSize: '2.1rem', fontWeight: 700 }}>
+              {formatCurrency(product.price, product.currency)}
+            </span>
             {product.originalPrice && product.originalPrice > product.price && (
-              <span style={{ fontSize: '1.1rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
-                ${Number(product.originalPrice).toFixed(2)}
+              <span className="mono" style={{ fontSize: '1.05rem', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
+                {formatCurrency(product.originalPrice, product.currency)}
               </span>
             )}
           </div>
 
-          {/* Description */}
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.6 }}>
-            {product.description || 'Premium design with enterprise-grade build quality. Fully supported with 1-year warranty and easy RMA returns.'}
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', lineHeight: 1.65 }}>
+            {product.description}
           </p>
 
-          {/* Quantity & Add to Cart */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '10px' }}>
+          {/* Return Policy Metadata Card */}
+          <div className="surface-card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.88rem' }}>
+              {isNonReturnable ? (
+                <>
+                  <Ban size={16} color="var(--danger)" aria-hidden="true" />
+                  <span>Final Sale / Non-Returnable Item (POL-RET-004)</span>
+                </>
+              ) : isFastTrack ? (
+                <>
+                  <ShieldCheck size={16} color="var(--success)" aria-hidden="true" />
+                  <span>Instant Refund Eligible (&lt; ₹500 · {product.returnWindowDays || 7}-Day Window · POL-RET-001)</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw size={16} color="var(--info)" aria-hidden="true" />
+                  <span>{product.returnWindowDays || 7}-Day Return Policy · Escalates to Human Review ≥ ₹500 (POL-RET-002)</span>
+                </>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              <Truck size={15} color="var(--accent-primary)" aria-hidden="true" />
+              <span>Dual-phase inventory reservation prevents overselling during checkout.</span>
+            </div>
+          </div>
+
+          {/* Quantity & Add */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', paddingTop: '6px' }}>
             <div
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
+                gap: '8px',
                 background: 'var(--bg-secondary)',
                 border: '1px solid var(--border-medium)',
                 borderRadius: 'var(--radius-md)',
@@ -271,213 +279,168 @@ const ProductDetailPage = ({ product, onBack }) => {
               }}
             >
               <button
+                type="button"
+                aria-label="Decrease quantity"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                style={{ padding: '6px 10px', fontSize: '1rem', color: 'var(--text-secondary)' }}
+                className="btn btn-ghost btn-sm"
+                style={{ width: '32px', padding: 0 }}
               >
-                -
+                <Minus size={14} aria-hidden="true" />
               </button>
-              <span style={{ minWidth: '32px', textAlign: 'center', fontWeight: 600 }}>{quantity}</span>
+              <span className="mono" style={{ minWidth: '24px', textAlign: 'center', fontWeight: 700 }}>{quantity}</span>
               <button
-                onClick={() => setQuantity((q) => Math.min(liveStock || 99, q + 1))}
-                style={{ padding: '6px 10px', fontSize: '1rem', color: 'var(--text-secondary)' }}
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => setQuantity((q) => Math.min(Math.max(1, liveStock), q + 1))}
+                className="btn btn-ghost btn-sm"
+                style={{ width: '32px', padding: 0 }}
               >
-                +
+                <Plus size={14} aria-hidden="true" />
               </button>
             </div>
 
             <button
+              type="button"
               onClick={handleAddToCart}
               disabled={isOutOfStock}
-              className={`btn ${isAdded ? 'btn-secondary' : 'btn-primary'} btn-lg`}
-              style={{ flex: 1 }}
+              className={`btn btn-lg ${isAdded ? 'btn-secondary' : 'btn-primary'}`}
+              style={{ flex: 1, minWidth: '200px' }}
             >
-              {isAdded ? (
+              {isOutOfStock ? (
+                'Currently Out of Stock'
+              ) : isAdded ? (
                 <>
-                  <Check size={20} color="var(--success)" /> Added to Cart
+                  <Check size={18} color="var(--success)" aria-hidden="true" /> Added to Cart
                 </>
               ) : (
                 <>
-                  <ShoppingBag size={20} /> Add to Cart — ${(product.price * quantity).toFixed(2)}
+                  <ShoppingBag size={18} aria-hidden="true" /> Add to Cart
                 </>
               )}
             </button>
           </div>
-
-          {/* Guarantees */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr 1fr',
-              gap: '12px',
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: '20px',
-              marginTop: '10px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              <Truck size={18} color="var(--accent-primary)" /> Free Express Delivery
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              <ShieldCheck size={18} color="var(--success)" /> 1-Year Full Warranty
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              <RotateCcw size={18} color="var(--accent-secondary)" /> 30-Day Instant Returns
-            </div>
-          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Customer Reviews Section */}
-      <div className="glass-panel" style={{ padding: '32px', borderRadius: 'var(--radius-xl)', marginTop: '20px' }}>
-        <h2 style={{ fontSize: '1.4rem', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <MessageSquare size={22} color="var(--accent-primary)" /> Customer Reviews & Ratings
-        </h2>
+      {/* Reviews Section */}
+      <section className="surface-card" style={{ padding: '26px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
+        <div>
+          <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <MessageSquare size={18} color="var(--accent-primary)" aria-hidden="true" /> Verified Customer Reviews
+          </h2>
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+            Served by Review-Service with verified purchase flags and helpfulness voting.
+          </p>
+        </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 360px) 1fr', gap: '36px' }}>
-          {/* Left: Write a Review Form */}
-          <div
-            style={{
-              background: 'var(--bg-secondary)',
-              padding: '20px',
-              borderRadius: 'var(--radius-lg)',
-              border: '1px solid var(--border-subtle)',
-              height: 'fit-content',
-            }}
-          >
-            <h3 style={{ fontSize: '1.1rem', marginBottom: '14px' }}>Write a Review</h3>
-
-            <form onSubmit={handleReviewSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  Overall Rating
-                </label>
-                <StarRating rating={newRating} interactive={true} onRatingChange={setNewRating} size={22} />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  Review Headline
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Best headphones I have owned"
-                  className="input-field"
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                  Your Review
-                </label>
-                <textarea
-                  rows="4"
-                  required
-                  placeholder="Share details about durability, feel, and performance..."
-                  className="input-field"
-                  style={{ resize: 'vertical' }}
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                />
-              </div>
-
-              <button type="submit" disabled={submittingReview} className="btn btn-primary" style={{ width: '100%' }}>
-                {submittingReview ? 'Submitting...' : 'Submit Review'}
-              </button>
-            </form>
-          </div>
-
-          {/* Right: Reviews List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {reviews.length === 0 ? (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                No reviews yet. Be the first to review this product!
-              </div>
-            ) : (
-              reviews.map((rev) => (
-                <div
-                  key={rev._id}
-                  style={{
-                    padding: '16px',
-                    background: 'var(--bg-secondary)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-md)',
-                  }}
+        <form onSubmit={handleReviewSubmit} style={{ display: 'grid', gap: '12px', padding: '16px', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+            <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>Leave a review</span>
+            <div style={{ display: 'flex', gap: '4px' }} role="group" aria-label="Star rating">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setNewRating(star)}
+                  className={`btn btn-sm ${newRating >= star ? 'btn-coral' : 'btn-secondary'}`}
+                  aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                  style={{ minWidth: '34px', padding: '4px 8px' }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div
-                        style={{
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: 'var(--radius-full)',
-                          background: 'var(--accent-gradient)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#ffffff',
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {(rev.userName || 'U').charAt(0).toUpperCase()}
-                      </div>
-                      <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>{rev.userName || 'Customer'}</span>
-                      {rev.isVerifiedPurchase && (
-                        <span className="badge badge-success" style={{ fontSize: '0.65rem', padding: '2px 6px' }}>
-                          Verified Purchase
-                        </span>
-                      )}
-                    </div>
-
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      {new Date(rev.createdAt || Date.now()).toLocaleDateString()}
-                    </span>
-                  </div>
-
-                  <div style={{ marginBottom: '6px' }}>
-                    <StarRating rating={rev.rating} size={14} />
-                  </div>
-
-                  {rev.title && <div style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '4px' }}>{rev.title}</div>}
-                  <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '12px' }}>
-                    {rev.comment}
-                  </p>
-
-                  {/* Helpful Voting */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    <span>Was this review helpful?</span>
-                    <button
-                      onClick={() => handleVote(rev._id, 'helpful')}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        color: votedReviews[rev._id] === 'helpful' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <ThumbsUp size={14} /> {rev.helpfulVotes?.helpful || 0}
-                    </button>
-                    <button
-                      onClick={() => handleVote(rev._id, 'unhelpful')}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        color: votedReviews[rev._id] === 'unhelpful' ? 'var(--danger)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      <ThumbsDown size={14} /> {rev.helpfulVotes?.unhelpful || 0}
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
+                  {star}★
+                </button>
+              ))}
+            </div>
           </div>
+
+          <div className="field-group">
+            <label htmlFor={titleInputId} className="field-label">Headline</label>
+            <input
+              id={titleInputId}
+              type="text"
+              placeholder="Summarize your experience"
+              className="input-field"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor={commentInputId} className="field-label">Review details</label>
+            <textarea
+              id={commentInputId}
+              rows={2}
+              required
+              placeholder="Share build quality, delivery condition, or sizing feedback..."
+              className="input-field"
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <button type="submit" disabled={submittingReview} className="btn btn-primary btn-sm">
+              {submittingReview ? 'Submitting...' : 'Post Review'}
+            </button>
+          </div>
+        </form>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          {reviews.map((rev) => {
+            const isOwner = currentUserId && String(rev.userId) === String(currentUserId);
+            return (
+              <article
+                key={rev._id}
+                style={{
+                  padding: '16px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-secondary)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <StarRating rating={rev.rating} size={14} />
+                    <strong>{rev.title}</strong>
+                    {rev.isVerifiedPurchase && (
+                      <span className="badge badge-success" style={{ fontSize: '0.68rem' }}>
+                        Verified Purchase
+                      </span>
+                    )}
+                  </div>
+                  <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                    {rev.userName || 'Customer'} · {formatDate(rev.createdAt)}
+                  </span>
+                </div>
+
+                <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{rev.comment}</p>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button type="button" onClick={() => handleVote(rev._id, 'helpful')} className="btn btn-ghost btn-sm">
+                      <ThumbsUp size={13} aria-hidden="true" /> Helpful ({rev.helpfulVotes?.helpful || 0})
+                    </button>
+                    <button type="button" onClick={() => handleVote(rev._id, 'unhelpful')} className="btn btn-ghost btn-sm">
+                      <ThumbsDown size={13} aria-hidden="true" /> ({rev.helpfulVotes?.unhelpful || 0})
+                    </button>
+                  </div>
+                  {(isOwner || user?.role === 'admin') && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteReview(rev._id)}
+                      className="btn btn-danger btn-sm"
+                    >
+                      <Trash2 size={13} aria-hidden="true" /> Delete
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

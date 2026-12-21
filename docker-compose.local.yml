@@ -24,7 +24,7 @@ services:
 
   product-service:
     environment:
-      MONGO_URL: mongodb://mongodb://mongodb:27017/ecommerce_product
+      MONGO_URL: mongodb://mongodb:27017/ecommerce_product
     depends_on:
       mongodb:
         condition: service_healthy

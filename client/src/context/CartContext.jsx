@@ -6,7 +6,7 @@ import { useToast } from './ToastContext';
 const CartContext = createContext(null);
 
 export const CartProvider = ({ children }) => {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { addToast } = useToast();
 
   const [cartItems, setCartItems] = useState(() => {
@@ -19,16 +19,15 @@ export const CartProvider = ({ children }) => {
   });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [coupon, setCoupon] = useState(null); // { code, discountAmount, discountPercent }
+  const [coupon, setCoupon] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  // Fetch cart from backend if authenticated
   const fetchBackendCart = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
       setLoading(true);
       const res = await api.get('/cart');
-      if (res.data && res.data.data && Array.isArray(res.data.data.items)) {
+      if (res.data?.data && Array.isArray(res.data.data.items)) {
         setCartItems(res.data.data.items);
       }
     } catch (err) {
@@ -44,7 +43,6 @@ export const CartProvider = ({ children }) => {
     }
   }, [isAuthenticated, fetchBackendCart]);
 
-  // Sync guest cart to localStorage
   useEffect(() => {
     if (!isAuthenticated) {
       localStorage.setItem('nexstore_guest_cart', JSON.stringify(cartItems));
@@ -55,12 +53,15 @@ export const CartProvider = ({ children }) => {
     const itemToAdd = {
       productId: product._id || product.id || product.productId,
       name: product.name || product.title,
-      price: product.price,
-      image: product.image || product.imageUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500',
+      price: Number(product.price || 0),
+      image:
+        product.image ||
+        product.imageUrl ||
+        product.images?.[0] ||
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=500',
       quantity,
     };
 
-    // Optimistic UI update
     setCartItems((prev) => {
       const existing = prev.find((item) => String(item.productId) === String(itemToAdd.productId));
       if (existing) {
@@ -73,14 +74,14 @@ export const CartProvider = ({ children }) => {
       return [...prev, itemToAdd];
     });
 
-    addToast(`Added ${itemToAdd.name} to cart!`, 'success');
+    addToast(`Added ${itemToAdd.name} to cart`, 'success');
     setIsDrawerOpen(true);
 
     if (isAuthenticated) {
       try {
         await api.post('/cart/add', itemToAdd);
       } catch (err) {
-        console.warn('Backend cart sync error:', err.message);
+        console.warn('Backend cart sync note:', err?.response?.data?.message || err.message);
       }
     }
   };
@@ -100,7 +101,7 @@ export const CartProvider = ({ children }) => {
       try {
         await api.put('/cart/update', { productId, quantity: newQty });
       } catch (err) {
-        console.warn('Backend cart update error:', err.message);
+        console.warn('Backend cart update note:', err?.response?.data?.message || err.message);
       }
     }
   };
@@ -113,7 +114,7 @@ export const CartProvider = ({ children }) => {
       try {
         await api.delete(`/cart/item/${productId}`);
       } catch (err) {
-        console.warn('Backend cart item delete error:', err.message);
+        console.warn('Backend cart item delete note:', err?.response?.data?.message || err.message);
       }
     }
   };
@@ -127,7 +128,7 @@ export const CartProvider = ({ children }) => {
       try {
         await api.delete('/cart/clear');
       } catch (err) {
-        console.warn('Backend cart clear error:', err.message);
+        console.warn('Backend cart clear note:', err?.response?.data?.message || err.message);
       }
     }
   };
@@ -138,26 +139,26 @@ export const CartProvider = ({ children }) => {
       return;
     }
 
-    const subtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+    const subtotalVal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
     try {
       const res = await api.post('/coupons/apply', {
         couponCode: code.toUpperCase().trim(),
-        orderAmount: subtotal,
+        orderAmount: subtotalVal,
       });
 
-      if (res.data && res.data.success) {
+      if (res.data?.success) {
         const { discountAmount, discountPercent, code: appliedCode } = res.data.data;
         setCoupon({
-          code: appliedCode || code.toUpperCase(),
-          discountAmount: discountAmount || 0,
-          discountPercent: discountPercent || 0,
+          code: appliedCode || code.toUpperCase().trim(),
+          discountAmount: Number(discountAmount || 0),
+          discountPercent: Number(discountPercent || 0),
         });
-        addToast(`Coupon ${code.toUpperCase()} applied successfully!`, 'success');
+        addToast(`Coupon ${code.toUpperCase().trim()} applied!`, 'success');
       }
     } catch (error) {
-      const msg = error.response?.data?.message || 'Invalid or expired coupon code';
-      addToast(msg, 'danger');
+      const msg = error.response?.data?.message || 'Sign in or verify coupon code validity';
+      addToast(msg, 'error');
     }
   };
 
@@ -166,12 +167,11 @@ export const CartProvider = ({ children }) => {
     addToast('Coupon removed', 'info');
   };
 
-  // Computations
   const totalCount = cartItems.reduce((count, item) => count + item.quantity, 0);
   const subtotal = Number(cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2));
   const discountAmount = coupon ? Number(coupon.discountAmount.toFixed(2)) : 0;
-  const estimatedTax = Number((Math.max(0, subtotal - discountAmount) * 0.08).toFixed(2)); // 8% tax
-  const shipping = subtotal > 100 || subtotal === 0 ? 0 : 9.99; // Free shipping over $100
+  const estimatedTax = Number((Math.max(0, subtotal - discountAmount) * 0.08).toFixed(2));
+  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 49;
   const finalTotal = Number(Math.max(0, subtotal - discountAmount + estimatedTax + shipping).toFixed(2));
 
   return (
