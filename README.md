@@ -1,5 +1,7 @@
 # 🛒 Ecommerce Microservices Ecosystem
 
+> 🌐 **Live Website:** [https://ecommerce-storefront-9ja4.onrender.com](https://ecommerce-storefront-9ja4.onrender.com)
+
 A production-grade, enterprise-ready **Ecommerce Backend Platform** architected with **Node.js, Express 5, MongoDB, RabbitMQ, and Docker**. Designed around **distributed microservices principles, database-per-service isolation, two-phase inventory reservation with compensation, asynchronous event-driven state machines, and API Gateway orchestration**.
 
 The platform is designed to demonstrate how a real-world ecommerce backend can be decomposed into independently deployable services while maintaining reliable, high-performance, and resilient communication between them.
