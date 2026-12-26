@@ -5,9 +5,7 @@
 > 🌐 **Live Working Website:** **[https://ecommerce-storefront-9ja4.onrender.com](https://ecommerce-storefront-9ja4.onrender.com)**  
 > View the live storefront in action—browse the catalog, test the AI Shopping & Support Assistant, search return policies, manage cart & checkout, track orders, and submit return requests.
 
-A production-grade, enterprise-ready **Ecommerce Backend Platform** architected with **Node.js, Express 5, MongoDB, RabbitMQ, and Docker**. Designed around **distributed microservices principles, database-per-service isolation, two-phase inventory reservation with compensation, asynchronous event-driven state machines, and API Gateway orchestration**.
-
-The platform is designed to demonstrate how a real-world ecommerce backend can be decomposed into independently deployable services while maintaining reliable, high-performance, and resilient communication between them.
+A full-stack, production-grade **E-Commerce & Agentic Support Platform** architected across **11 microservices** with **Node.js, Express 5, MongoDB, RabbitMQ, Redis, React 19, and Docker**. Built around **database-per-service isolation, two-phase inventory reservations with compensation Sagas, real-time SSE + RabbitMQ notifications, a Policy-Grounded AI Support & Refund Agent, and API Gateway orchestration**.
 
 ---
 
@@ -15,12 +13,13 @@ The platform is designed to demonstrate how a real-world ecommerce backend can b
 
 1. [System Design & Architecture](#-system-design--architecture)
 2. [Core Design Principles](#-core-design-principles)
-3. [Microservices Catalog & Repositories](#-microservices-catalog--repositories)
+3. [Microservices & Frontend Catalog](#-microservices--frontend-catalog)
 4. [Inter-Service Communication Topology](#-inter-service-communication-topology)
 5. [Event-Driven Architecture & RabbitMQ Specification](#-event-driven-architecture--rabbitmq-specification)
-6. [Two-Phase Inventory Reservation & Concurrency Control](#-two-phase-inventory-reservation--concurrency-control)
-7. [Security, Authentication & RBAC](#-security-authentication--rbac)
-8. [Microservice Deep-Dive (Schemas & Endpoints)](#-microservice-deep-dive-schemas--endpoints)
+6. [Dead Letter Queues & Exponential Backoff Retry Policy](#-dead-letter-queues-dlq--exponential-backoff-retry-policy)
+7. [Two-Phase Inventory Reservation & Concurrency Control](#-two-phase-inventory-reservation--concurrency-control)
+8. [Security, Authentication & RBAC](#-security-authentication--rbac)
+9. [Microservice Deep-Dive (Schemas & Endpoints)](#-microservice-deep-dive-schemas--endpoints)
    - [1. API Gateway (Port 5014)](#1-api-gateway-port-5014)
    - [2. Auth Service (Port 5011)](#2-auth-service-port-5011)
    - [3. Product Service (Port 5009)](#3-product-service-port-5009)
@@ -28,74 +27,63 @@ The platform is designed to demonstrate how a real-world ecommerce backend can b
    - [5. Order Service (Port 5012)](#5-order-service-port-5012)
    - [6. Inventory Service (Port 5016)](#6-inventory-service-port-5016)
    - [7. Payment Service (Port 5013)](#7-payment-service-port-5013)
-9. [End-to-End Testing Walkthrough with cURL](#-end-to-end-testing-walkthrough-with-curl)
-10. [Docker & Container Orchestration](#-docker--container-orchestration)
-11. [Environment Variables Reference](#-environment-variables-reference)
-12. [Redis Caching, Rate Limiting & Tracing](#-redis-distributed-caching--gateway-rate-limiting)
-13. [Notification, Return/RMA & Policy-Grounded AI Agent](#-notification-microservice-8th-service)
-14. [React 19 + Vite Frontend Storefront](#-react-19--vite-modern-frontend-storefront-client)
-15. [Production Roadmap & Distributed Patterns](#-production-roadmap--distributed-patterns)
-16. [Author & License](#-author--license)
+10. [End-to-End Testing Walkthrough with cURL](#-end-to-end-testing-walkthrough-with-curl)
+11. [Docker & Container Orchestration](#-docker--container-orchestration)
+12. [Environment Variables Reference](#-environment-variables-reference)
+13. [Redis Caching, Rate Limiting & Tracing](#-redis-distributed-caching--gateway-rate-limiting)
+14. [Notification, Return/RMA & Policy-Grounded AI Agent](#-notification-microservice-8th-service)
+15. [React 19 + Vite Frontend Storefront](#-react-19--vite-modern-frontend-storefront-client)
+16. [Production Roadmap & Distributed Patterns](#-production-roadmap--distributed-patterns)
+17. [Author & License](#-author--license)
 
 ---
 
 ## ⚙️ System Design & Architecture
 
-The platform decomposes standard ecommerce domains into independently deployable, loosely coupled services. Synchronous operations (queries, auth checks, reverse proxy routing) occur over **HTTP REST**, while critical distributed business state transitions (order placement, inventory reservation, payment processing, cart clearance) occur asynchronously through **RabbitMQ Topic Exchanges**.
+The platform decomposes e-commerce and AI support domains into **11 independently deployable services** with strict database-per-service isolation. Synchronous operations (catalog reads, auth checks, tool execution, reverse proxy routing) travel over **HTTP REST**, real-time client pushes use **Server-Sent Events (`SSE`)**, and distributed state transitions (orders, stock reservations, payments, refunds, restock alerts) run asynchronously through **RabbitMQ Topic Exchanges** with Dead Letter Queues.
 
-```text
-                                         CLIENT (Web / Mobile / Postman)
-                                                        │
-                                                        │ HTTP Requests (Bearer JWT)
-                                                        ▼
-                        ┌───────────────────────────────────────────────────────────────┐
-                        │                    API GATEWAY (:5014)                        │
-                        │  - Reverse Proxy (Axios)   - Header Sanitization              │
-                        │  - Stateless JWT Verify    - Identity Header Propagation      │
-                        └───────┬───────────────────────┬───────────────────────┬───────┘
-                                │                       │                       │
-           ┌────────────────────┼───────────────────────┼───────────────────────┼────────────────────┐
-           │ HTTP (Proxy)       │ HTTP (Proxy)          │ HTTP (Proxy)          │ HTTP (Proxy)       │ HTTP (Proxy)
-           ▼                    ▼                       ▼                       ▼                    ▼
-┌─────────────────────┐ ┌───────────────┐     ┌───────────────────┐   ┌───────────────────┐ ┌───────────────────┐
-│     AUTH SERVICE    │ │PRODUCT SERVICE│     │   CART SERVICE    │   │   ORDER SERVICE   │ │  PAYMENT SERVICE  │
-│        :5011        │ │     :5009     │     │       :5010       │   │       :5012       │ │       :5013       │
-│  - User Auth / JWT  │ │ - Catalog     │     │ - User Cart Mgmt  │   │ - Order Placement │ │ - Payment Handler │
-│  - Password Hashing │ │ - Text Search │     │ - Cart Sync       │   │ - Lifecycle State │ │ - Transaction Log │
-└──────────┬──────────┘ └───────┬───────┘     └─────────┬─────────┘   └─────────┬─────────┘ └─────────┬─────────┘
-           │                    │                       │                       │                   │
-        MongoDB              MongoDB                 MongoDB                 MongoDB             MongoDB
-      (auth_db)           (product_db)              (cart_db)               (order_db)         (payment_db)
-                                                                                │                   │
-                                                                    ORDER_CREATED                   │ PAYMENT_SUCCESS
-                                                                                │                   │
-                                                                                ▼                   ▼
-                                                                ┌───────────────────────────────────────────┐
-                                                                │             RABBITMQ BROKER               │
-                                                                │       Exchange: `ecommerce_events`        │
-                                                                │              (Topic Exchange)             │
-                                                                └─────────────────────┬─────────────────────┘
-                                                                                      │
-                                            ┌─────────────────────────────────────────┼─────────────────────────────────────────┐
-                                            │ INVENTORY_RESERVED / INVENTORY_FAILED   │ ORDER_CONFIRMED                         │ ORDER_CONFIRMED
-                                            ▼                                         ▼                                         ▼
-                                ┌───────────────────────┐                 ┌───────────────────────┐                 ┌───────────────────────┐
-                                │     ORDER SERVICE     │                 │   INVENTORY SERVICE   │                 │     CART SERVICE      │
-                                │         :5012         │                 │         :5016         │                 │         :5010         │
-                                │  - Transitions state  │                 │  - Confirms Stock     │                 │  - Empties User Cart  │
-                                │    READY_FOR_PAYMENT  │                 │  - Reservation        │                 │    items = []         │
-                                │    or CANCELLED       │                 │    -> CONFIRMED       │                 │    totalPrice = 0     │
-                                └───────────────────────┘                 └───────────┬───────────┘                 └───────────────────────┘
-                                                                                      │
-                                                                                   MongoDB
-                                                                                (inventory_db)
+```mermaid
+flowchart LR
+    Client["React 19 Storefront (client)"] -->|"HTTPS / REST + SSE"| GW["API Gateway (:5014)"]
+    GW -->|"Rate Limit / CORS / Cache"| Redis["Redis (:6379)"]
+
+    subgraph Core ["Core Commerce Services (Isolated MongoDB DBs)"]
+        direction TB
+        Auth["Auth Service (:5011)"]
+        Product["Product Service (:5009)"]
+        Cart["Cart Service (:5010)"]
+        Order["Order Service (:5012)"]
+        Payment["Payment Service (:5013)"]
+        Inventory["Inventory Service (:5016)"]
+        Review["Review Service (:5017)"]
+    end
+
+    subgraph Agentic ["AI Support, RMA & Real-Time Alerts"]
+        direction TB
+        AI["AI Service (:5018) - Shopping + Hybrid RAG Support"]
+        Refund["Refund & RMA Service (:5019) - Policy Engine + HITL"]
+        Notif["Notification Service (:5015) - Email + SSE Stream"]
+    end
+
+    GW -->|"Authenticated HTTP Proxy"| Core
+    GW -->|"REST & SSE Proxy"| Agentic
+    Product -.->|"Cache-Aside"| Redis
+    AI -->|"Read-Only Verification"| Order
+    AI -->|"Read-Only Verification"| Payment
+    AI -->|"Evaluated Claim"| Refund
+
+    MQ["RabbitMQ Broker (:5672) - ecommerce_events + DLX"]
+    Core <-->|"Async Sagas + DLQ Retries"| MQ
+    Refund <-->|"Refund Events + Restock"| MQ
+    MQ -->|"Order, Refund & INVENTORY_RESTOCKED"| Notif
+    Notif -.->|"Live SSE Push"| Client
 ```
 
 ---
 
 ## 🎯 Core Design Principles
 
-1. **Single Responsibility**: Each service encapsulates one bounded domain context (Identity & Auth, Catalog, Cart, Orders, Inventory, Payments, Gateway).
+1. **Single Responsibility**: Each service encapsulates one bounded domain context (Auth, Catalog, Cart, Orders, Inventory, Payments, Reviews, Notifications, AI Support, Returns/RMA, and API Gateway).
 2. **Database-per-Service**: Every service owns an isolated MongoDB database. Direct cross-database joins and queries are strictly prohibited.
 3. **Smart Endpoints, Dumb Pipes**: Domain validation and state transitions reside entirely within services; RabbitMQ handles reliable routing over durable topics.
 4. **Failure Isolation & Resiliency**: If Payment or Inventory is temporarily unavailable, browsing products, querying catalog data, and managing carts remain fully functional.
@@ -110,18 +98,18 @@ All services and the frontend client are structured as modular components:
 
 | Component / Service | Repository / Folder | Port | Protocol | Primary Database | Key Capabilities | Status |
 | :--- | :--- | :---: | :---: | :--- | :--- | :---: |
-| **React Storefront Client** | [`client/`](./client) | `3000` | HTTP / SPA | Browser Storage | React 19, Vite, Carbon Noir / Alabaster UI, Support & Policy Studio, Notification Drawer, AI Copilot & Audit Console | ✅ Active |
-| **API Gateway** | [ApiGateway-Service](https://github.com/krishu2814/API_GATEWAY-SERVICE-ECOMMERCE-WEBSITE.git) | `5014` | HTTP | — | Reverse Proxy, Rate Limiting (Redis), Auth Stripping, Tracing | ✅ Active |
+| **React Storefront Client** | [`client/`](./client) | `3000` | HTTP / SSE | Browser Storage | React 19, Vite, Carbon Noir / Alabaster UI, Help & Policy Center, Live SSE Alerts, Wishlist/Compare, AI Assistant & Seller Desk | ✅ Active |
+| **API Gateway** | [ApiGateway-Service](https://github.com/krishu2814/API_GATEWAY-SERVICE-ECOMMERCE-WEBSITE.git) | `5014` | HTTP | — | Reverse Proxy, Redis Rate Limiting, Auth Stripping, SSE Streaming, Tracing | ✅ Active |
 | **Auth Service** | [Auth-Service](https://github.com/krishu2814/Auth-Service.git) | `5011` | HTTP | MongoDB (`ecommerce_auth`) | Bcrypt, JWT, User Roles (Customer/Vendor/Admin) | ✅ Active |
-| **Product Service** | [Product-Service](https://github.com/krishu2814/Product-Service.git) | `5009` | HTTP | MongoDB (`ecommerce_product`) | Text Search, Redis Cache-Aside, Filtering | ✅ Active |
+| **Product Service** | [Product-Service](https://github.com/krishu2814/Product-Service.git) | `5009` | HTTP | MongoDB (`ecommerce_product`) | Text Search, Q&A, Redis Cache-Aside, Filtering | ✅ Active |
 | **Cart Service** | [Cart-Service](https://github.com/krishu2814/Cart-Service.git) | `5010` | HTTP + AMQP | MongoDB (`ecommerce_cart`) | Line items, Price sync, Auto-clear on Order | ✅ Active |
 | **Order Service** | [Order-Service](https://github.com/krishu2814/Order-Service.git) | `5012` | HTTP + AMQP | MongoDB (`ecommerce_order`) | Saga Coordination, Lifecycle State, Coupons | ✅ Active |
-| **Inventory Service** | [Inventory-Service](https://github.com/krishu2814/Inventory-Service.git) | `5016` | HTTP + AMQP | MongoDB (`ecommerce_inventory`) | 2-Phase Reservation, Auto TTL Expiry, Stock Locks | ✅ Active |
-| **Payment Service** | [Payment-Service](https://github.com/krishu2814/Payment_Service_EcommerceWebsite.git) | `5013` | HTTP + AMQP | MongoDB (`ecommerce_payment`) | Payment Processing, Saga Compensation | ✅ Active |
-| **Notification Service** | [Notification-Service](https://github.com/krishu2814/Notification-Service.git) | `5015` | HTTP + AMQP | MongoDB (`ecommerce_notification`) | Nodemailer, HTML Templates, DLQ Protection | ✅ Active |
+| **Inventory Service** | [Inventory-Service](https://github.com/krishu2814/Inventory-Service.git) | `5016` | HTTP + AMQP | MongoDB (`ecommerce_inventory`) | 2-Phase Reservation, Auto TTL Expiry, Stock Locks, `INVENTORY_RESTOCKED` | ✅ Active |
+| **Payment Service** | [Payment-Service](https://github.com/krishu2814/Payment_Service_EcommerceWebsite.git) | `5013` | HTTP + AMQP | MongoDB (`ecommerce_payment`) | Payment Processing, Timing-Safe Webhooks, Saga Compensation | ✅ Active |
+| **Notification Service** | [Notification-Service](https://github.com/krishu2814/Notification-Service.git) | `5015` | HTTP + AMQP + SSE | MongoDB (`ecommerce_notification`) | Nodemailer, Real-Time SSE Stream, Restock Alerts, DLQ Protection | ✅ Active |
 | **Review Service** | [Review-Service](https://github.com/krishu2814/Review-Service.git) | `5017` | HTTP + AMQP | MongoDB (`ecommerce_review`) | Verified Purchases, Star Breakdown, Helpful Votes | ✅ Active |
-| **AI Service** | [AI-Service](https://github.com/krishu2814/AI-Service.git) | `5018` | HTTP | MongoDB (`ecommerce_ai`) | Autonomous ReAct Agent, Tool Calling, Sessions | ✅ Active |
-| **Refund & RMA Service** | [Refund-Service](https://github.com/krishu2814/Refund-Service.git) | `5019` | HTTP + AMQP | MongoDB (`ecommerce_refund`) | RMA Tracking, Shipping Labels, Quality Inspection, Gateway Refunds | ✅ Active |
+| **AI Service** | [AI-Service](https://github.com/krishu2814/AI-Service.git) | `5018` | HTTP | MongoDB (`ecommerce_ai`) | Shopping ReAct Agent + Policy-Grounded Support Agent (Hybrid RAG, PII Redaction) | ✅ Active |
+| **Refund & RMA Service** | [Refund-Service](https://github.com/krishu2814/Refund-Service.git) | `5019` | HTTP + AMQP | MongoDB (`ecommerce_refund`) | Deterministic Policy Engine, HITL Queue, RMA Tracking, Labels, Gateway Refunds | ✅ Active |
 
 ---
 
@@ -789,9 +777,10 @@ curl -s -X GET "http://localhost:5014/api/v1/inventory/$PRODUCT_ID" \
 The entire microservice ecosystem, along with MongoDB databases and the RabbitMQ message broker, is orchestrated using Docker Compose.
 
 ```bash
-# 1. Clone repository with all service submodules
+# 1. Clone repository with all service submodules & initialize .env files
 git clone --recurse-submodules https://github.com/krishu2814/Ecommerce-Website.git
 cd Ecommerce-Website
+bash setup-env.sh
 
 # 2A. Start all microservices with MongoDB Atlas (.env files)
 docker compose up -d --build
@@ -810,9 +799,9 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml down
 ```
 
 ### Startup Coordination & Health Checks
-- **RabbitMQ**: Runs health checks via `rabbitmq-diagnostics -q ping`.
-- **Domain Services**: (`cart-service`, `order-service`, `payment-service`, `inventory-service`) wait for RabbitMQ health (`condition: service_healthy`).
-- **API Gateway**: Starts after all 6 domain microservices are initialized.
+- **RabbitMQ & Redis**: Expose health checks via `rabbitmq-diagnostics -q ping` and `redis-cli ping`.
+- **Domain Services**: (`product-service`, `cart-service`, `order-service`, `payment-service`, `inventory-service`, `notification-service`, `review-service`, `refund-service`) wait for RabbitMQ health (`condition: service_healthy`).
+- **API Gateway**: Starts after Redis and all **10 downstream microservices** are initialized.
 
 ---
 
@@ -942,7 +931,7 @@ The **Notification Service** (`services/Notification-Service`, Port `5015`) oper
 
 - **Order Confirmation Email**: Triggered by `ORDER_CONFIRMED`, dispatches styled HTML order receipt with order items, pricing, and shipping address.
 - **Order Cancellation & Payment Decline Alerts**: Triggered by `ORDER_CANCELLED` and `PAYMENT_FAILED`, alerts customer immediately with failure rationale and retry guidance.
-- **Notification Inbox API**: Authenticated users can retrieve their personal notification stream via `GET /api/v1/notifications/my-notifications`.
+- **Real-Time SSE Stream (`GET /api/v1/notifications/stream`) & Back-in-Stock Alerts**: Streams live order, refund, and `INVENTORY_RESTOCKED` events directly to connected clients over Server-Sent Events, paired with `POST / GET / DELETE /api/v1/notifications/restock-alerts` and persisted inbox history at `GET /api/v1/notifications/my-notifications`.
 
 ---
 
@@ -1050,25 +1039,25 @@ node scripts/smoke-test-support-agent.js   # after: docker compose -f docker-com
 | Policy RAG Recall@3 (`POL-RET-001`–`POL-RET-009`) | `100.0% (9/9)` | `>= 90%` |
 | Hallucinated Citation Stripping (`POL-FAKE-999`) | `PASS` | `PASS` |
 | End-to-End Agent Cases (coupon, injection, IDOR, PII) | `4/4` | `4/4` |
-| Full Repository Unit & Security Test Suite | `126/126` (`63 suites / 16 files`) | `100%` |
+| Full Repository Unit & Security Test Suite | `131/131` (`64 suites / 17 files`) | `100%` |
 | Live Docker Compose Smoke Test | `9/9 passed` | `9/9` |
 
 ---
 
 ## 💻 React 19 + Vite Modern Frontend Storefront (`client/`)
 
-A responsive Single Page Application built with **React 19, Vite, and accessible native `<dialog>` / CSS Custom Property theming** connecting through the **API Gateway** (`http://localhost:5014/api/v1`).
+A responsive Single Page Application built with **React 19, Vite, and accessible native `<dialog>` / CSS Custom Property theming** connecting through `/api` proxy (Vite dev proxy in local development or hosted gateway URL).
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│                 React + Vite Frontend (SPA)                 │
-│  (Catalog, Support Studio, Cart, Checkout, Orders, Ops UI)  │
+│                 React 19 + Vite Frontend (SPA)              │
+│  (Catalog, Help Center, Cart, Checkout, Orders, Seller Desk)│
 └──────────────────────────────┬──────────────────────────────┘
-                               │ HTTP / JSON (Axios)
+                               │ HTTP / JSON + SSE (/api)
                                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                 API Gateway (Port 5014)                     │
-│    (JWT Verification, Anti-Spoofing, Rate Limiting, CORS)   │
+│     (JWT Verification, Anti-Spoofing, Rate Limiting, SSE)   │
 └──────┬──────┬──────┬──────┬──────┬──────┬──────┬──────┬─────┘
        │      │      │      │      │      │      │      │
      Auth   Product Cart  Order Payment Invent. Review  AI/RMA
@@ -1076,14 +1065,14 @@ A responsive Single Page Application built with **React 19, Vite, and accessible
 ```
 
 ### 🌟 Key Frontend Features:
-1. **Carbon Noir & Warm Alabaster Themes**: High-contrast dark (`#090a0e` + Electric Mint `#1fe39b` + Signal Coral `#ff5e3a`) and light (`#f5f3ed` + Forest Emerald + Vermilion) themes with `Space Grotesk` / `JetBrains Mono` typography and native `<dialog>` drawers/modals.
-2. **Policy-Grounded Support & Policy Studio (`#/support-studio`)**: Interactive Support Agent workspace with starter scenarios, clickable policy citations (`POL-RET-*`), deterministic guardrail evaluator (`POST /returns/agent-evaluate`), and public Hybrid RAG Rulebook search.
-3. **Interactive Product Catalog (`₹` INR)**: Bento hero, live search, category pills, rating filters, **"Fast-Track Refund (< ₹500)"** toggle & card badges, Final Sale policy indicators, and live warehouse stock checks.
-4. **Live Notification Drawer & Shopping Bag**: Header bell inbox synced with `Notification-Service` (`GET /notifications/my-notifications`), slide-over bag drawer, coupon validation (`SAVE20`), and INR GST/shipping math.
-5. **Multi-Step Checkout & Saga Simulation**: Address validation, Stripe / Razorpay UPI / NetBanking / COD flows, and **Saga Failure Demo Toggle** for live rollback compensation.
-6. **Real-Time Orders & RMA Returns Portal**: 4-stage tracking stepper, 7-day refund eligibility hints, Policy Guardrail vs Courier RMA request workflows, pickup scheduler, and printable shipping labels.
-7. **AI Copilot Side Drawer**: Switch between **Support & Refunds** and **Shopping Agent**, view tool-call reasoning & rule checklists, and load/delete persisted chat sessions.
-8. **Admin Ops & Governance Console (`#/dashboard`)**: HITL Escalation Review Queue (`approve` / `reject`), searchable **PII-Redacted AI Decision Audit Logs table (`GET /ai/support/audit-logs`)**, live Warehouse RMA Inspection Desk, Product Publisher, and Coupon Creator.
+1. **Carbon Noir & Warm Alabaster Themes**: High-contrast dark and light themes with `Space Grotesk` / `JetBrains Mono` typography and native `<dialog>` drawers/modals.
+2. **Help & Return Policy Center (`#/support-studio`)**: Interactive Support Specialist chat with clickable policy citations, Refund Eligibility Checker (`POST /returns/agent-evaluate`), and searchable Return & Refund Policy Guide.
+3. **Interactive Product Catalog (`₹` INR)**: Bento hero, live search, category pills, rating filters, **"Instant Return Eligible (< ₹500)"** quick filter, **Wishlist**, and **Side-by-Side Product Comparison**.
+4. **Live SSE Alerts & Shopping Bag**: Header bell inbox streaming live updates (`GET /notifications/stream`), **Back-in-Stock Alerts** on out-of-stock products, slide-over bag drawer, promo coupon selector (`SAVE20`), and INR GST/shipping math.
+5. **Multi-Step Secure Checkout**: Shipping validation, Card / UPI / NetBanking / Cash on Delivery payment options, coupon proration preview, and automatic stock reservation.
+6. **Real-Time Orders & Returns Portal**: 4-stage tracking stepper, printable tax invoices, 7-day refund eligibility hints, partial-item prorated return calculator, pickup scheduler, and printable return labels.
+7. **AI Assistant Modal**: Switch between **Support & Refunds** and **Shopping Assistant** for catalog search, stock checks, and persisted chat session history.
+8. **Seller Desk & Operations Console (`#/dashboard`)**: Refund Review Queue (`approve` / `reject`), searchable Support Audit Logs (`GET /ai/support/audit-logs`), Warehouse RMA Inspection Desk, Product Publisher, and Coupon Creator.
 
 ### 🚀 Running the Frontend:
 ```bash
@@ -1112,7 +1101,8 @@ Open **[http://localhost:3000](http://localhost:3000)** (or `http://localhost:30
 - [x] **Auth, Ownership (IDOR) & RBAC Hardening**: Owner/admin enforcement across Order, Payment, Refund, Product, Cart, Coupon, Review, and Notification services; timing-safe webhook & internal header validation; read-only tool allowlist on `/ai/tools/execute`.
 - [x] **Closed Refund Saga & Non-Damaged Restock**: `Order-Service`, `Payment-Service` (with retry/DLQ), `Inventory-Service` (idempotent restock for non-damaged items), and `Notification-Service` consume refund events idempotently.
 - [x] **Policy-Grounded Support & Refund Agent (RAG + Guardrails + HITL)**: Hybrid BM25/vector policy RAG with strict citation verification, deterministic `RefundPolicyEngine`, PII redaction, `AgentDecisionLog` audit trail, Prometheus `/metrics`, live Admin AI Escalation Queue UI, and automated eval harness (`100%` guardrail block rate, `0` false auto-approvals).
-- [x] **Redesigned React 19 + Vite Storefront**: Carbon Noir / Warm Alabaster themes, `#/support-studio`, Notification Drawer, PII-redacted AI Audit Log table, Warehouse RMA Desk, and native `<dialog>` accessibility.
+- [x] **Real-Time Event-Driven Back-in-Stock Alerts (SSE + RabbitMQ)**: Live Server-Sent Events stream (`GET /api/v1/notifications/stream`) paired with `INVENTORY_RESTOCKED` events emitted on zero-to-positive stock updates and non-damaged return restocks.
+- [x] **Redesigned React 19 + Vite Storefront**: Carbon Noir / Warm Alabaster themes, `#/support-studio` Help & Policy Center, Live Notification Drawer, Wishlist, Side-by-Side Compare, Product Q&A, Partial Return Proration, Seller Desk Audit Logs, and native `<dialog>` accessibility.
 - [ ] **Full Stack Observability**: Wire Prometheus `/metrics` scraping into Grafana, OpenTelemetry, and Jaeger across all 11 services.
 - [ ] **Kubernetes (K8s) Deployment**: Package services into Helm charts with Horizontal Pod Autoscaling (HPA) and Ingress routing.
 
