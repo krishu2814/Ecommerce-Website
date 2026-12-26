@@ -1115,7 +1115,7 @@ Indian Institute of Information Technology (IIIT), Ranchi
 _Specializing in Backend Engineering, Distributed Systems, Microservices & Cloud Architecture_
 
 - **GitHub**: [@krishu2814](https://github.com/krishu2814)
-- **LinkedIn**: [Krishu Kumar]([https://linkedin.com/in/krishu2814](https://www.linkedin.com/in/krishu-kumar-singh-77a640314/))
+- **LinkedIn**: [Krishu Kumar](https://www.linkedin.com/in/krishu-kumar-singh-77a640314/)
 - **Email**: [krishukumarsingh06@gmail.com](mailto:krishukumarsingh06@gmail.com)
 
 ---
