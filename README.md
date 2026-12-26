@@ -1,6 +1,9 @@
 # 🛒 Ecommerce Microservices Ecosystem
 
-> 🌐 **Live Website:** [https://ecommerce-storefront-9ja4.onrender.com](https://ecommerce-storefront-9ja4.onrender.com)
+[![Live Storefront](https://img.shields.io/badge/Live%20Website-Visit%20Storefront-10b981?style=for-the-badge&logo=render&logoColor=white)](https://ecommerce-storefront-9ja4.onrender.com)
+
+> 🌐 **Live Working Website:** **[https://ecommerce-storefront-9ja4.onrender.com](https://ecommerce-storefront-9ja4.onrender.com)**  
+> View the live storefront in action—browse the catalog, test the AI Shopping & Support Assistant, search return policies, manage cart & checkout, track orders, and submit return requests.
 
 A production-grade, enterprise-ready **Ecommerce Backend Platform** architected with **Node.js, Express 5, MongoDB, RabbitMQ, and Docker**. Designed around **distributed microservices principles, database-per-service isolation, two-phase inventory reservation with compensation, asynchronous event-driven state machines, and API Gateway orchestration**.
 
