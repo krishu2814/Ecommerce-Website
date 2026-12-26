@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   Zap,
   ArrowRight,
-  Database,
   Scale,
   Heart,
 } from 'lucide-react';
@@ -21,7 +20,7 @@ const DEFAULT_PRODUCTS = [
   {
     _id: 'prod_fast_1',
     name: 'Anodized Aluminum MagSafe Desk Dock & Cable Organizer',
-    description: 'Precision CNC-machined weighted aluminum phone dock built for dual workstations. Eligible for 7-day fast-track autonomous refund (< ₹500).',
+    description: 'Precision CNC-machined weighted aluminum phone dock built for dual workstations. Eligible for 7-day instant return protection.',
     price: 449,
     originalPrice: 699,
     category: 'Accessories',
@@ -35,7 +34,7 @@ const DEFAULT_PRODUCTS = [
   {
     _id: 'prod_fast_2',
     name: 'Braided 100W USB-C Kevlar Fast-Charge Cable (2m)',
-    description: 'High-flexibility nylon braided PD cable with E-marker chip and anodized connectors. Instant auto-refund eligible under ₹500.',
+    description: 'High-flexibility nylon braided PD cable with E-marker chip and anodized connectors. Backed by 7-day hassle-free replacement & instant return.',
     price: 349,
     originalPrice: 499,
     category: 'Accessories',
@@ -272,20 +271,20 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
           <div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
               <span className="badge badge-success">
-                <Zap size={12} aria-hidden="true" /> Event-Driven Saga
+                <Zap size={12} aria-hidden="true" /> Express Dispatch
               </span>
               <span className="badge badge-info">
-                <ShieldCheck size={12} aria-hidden="true" /> Policy-Grounded AI
+                <ShieldCheck size={12} aria-hidden="true" /> Buyer Protection
               </span>
             </div>
 
             <h1 style={{ fontSize: 'clamp(1.9rem, 4vw, 2.95rem)', letterSpacing: '-0.035em', lineHeight: 1.08 }}>
-              Smart Storefront. <br />
-              <span className="gradient-text">Deterministic Guardrails.</span>
+              Curated Tech &amp; Gear. <br />
+              <span className="gradient-text">Worry-Free Returns.</span>
             </h1>
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.98rem', lineHeight: 1.65, maxWidth: '58ch', marginTop: '14px' }}>
-              Explore hardware, gear &amp; accessories across 11 distributed microservices—backed by real-time inventory locking, RabbitMQ event choreography, and our Policy-Grounded Support Agent.
+              Shop premium audio, wearables, footwear, and everyday workspace essentials with live stock availability, secure checkout, and instant policy-backed return support.
             </p>
           </div>
 
@@ -302,26 +301,26 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
               onClick={() => onNavigate?.('support-studio')}
               className="btn btn-coral btn-lg"
             >
-              <ShieldCheck size={18} aria-hidden="true" /> Support &amp; Policy Studio
+              <ShieldCheck size={18} aria-hidden="true" /> Help &amp; Returns Policy
             </button>
             <button type="button" onClick={onOpenAI} className="btn btn-secondary btn-lg">
-              <Sparkles size={17} color="var(--accent-primary)" aria-hidden="true" /> Ask AI Copilot
+              <Sparkles size={17} color="var(--accent-primary)" aria-hidden="true" /> Ask AI Assistant
             </button>
           </div>
         </div>
 
-        {/* Right Bento Telemetry / Feature Tiles */}
+        {/* Right Bento Store Guarantees */}
         <div style={{ position: 'relative', zIndex: 1, display: 'grid', gap: '12px', alignContent: 'space-between' }}>
           <div className="surface-card" style={{ padding: '16px 18px', borderColor: 'var(--border-medium)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <span className="badge badge-success mono">POL-RET-001</span>
-              <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
-                Autonomous SLA
+              <span className="badge badge-success">RETURN GUARANTEE</span>
+              <span style={{ fontSize: '0.75rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                7-Day Coverage
               </span>
             </div>
-            <h2 style={{ fontSize: '0.98rem', marginBottom: '4px' }}>Instant Fast-Track Refunds &lt; ₹500</h2>
+            <h2 style={{ fontSize: '0.98rem', marginBottom: '4px' }}>Instant Refunds Under ₹500</h2>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              Prepaid orders under ₹500 within 7 days of delivery pass deterministic verification automatically; higher amounts escalate to Human-in-the-Loop review.
+              Eligible prepaid items under ₹500 qualify for instant return approval within 7 days of delivery, with dedicated specialist review for higher-value orders.
             </p>
           </div>
 
@@ -335,12 +334,12 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
               className="surface-card card-lift"
               style={{ padding: '14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '6px' }}
             >
-              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+              <span style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', fontWeight: 700, letterSpacing: '0.04em' }}>
                 QUICK FILTER
               </span>
               <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Items Under ₹500</span>
               <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                Test instant refund flow <ArrowRight size={12} aria-hidden="true" />
+                Instant refund eligible <ArrowRight size={12} aria-hidden="true" />
               </span>
             </button>
 
@@ -350,19 +349,19 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
               className="surface-card card-lift"
               style={{ padding: '14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '6px' }}
             >
-              <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--accent-coral)', fontWeight: 700 }}>
-                HYBRID RAG
+              <span style={{ fontSize: '0.72rem', color: 'var(--accent-coral)', fontWeight: 700, letterSpacing: '0.04em' }}>
+                CUSTOMER CARE
               </span>
-              <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Policy Rulebook</span>
+              <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Return &amp; Refund Guide</span>
               <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                Search 9 cited rules <ArrowRight size={12} aria-hidden="true" />
+                View store policies <ArrowRight size={12} aria-hidden="true" />
               </span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* Category Pills + Catalog Data Source Indicator */}
+      {/* Category Pills + Inventory Source */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}>
           {CATEGORIES.map((cat) => {
@@ -382,9 +381,9 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
           })}
         </div>
 
-        <span className="badge badge-neutral mono" style={{ textTransform: 'none' }}>
-          <Database size={12} aria-hidden="true" />
-          {dataSource === 'live-db' ? 'Live Product-Service DB' : 'Storefront Demo Stream (Add DB items via Admin Ops)'}
+        <span className="badge badge-neutral" style={{ textTransform: 'none' }}>
+          <ShieldCheck size={12} aria-hidden="true" />
+          {dataSource === 'live-db' ? 'Verified Live Stock' : 'Curated Collection'}
         </span>
       </div>
 
@@ -468,7 +467,7 @@ const CatalogPage = ({ onSelectProduct, searchQuery, onOpenAI, onNavigate }) => 
                 onChange={(e) => setOnlyFastTrack(e.target.checked)}
                 style={{ width: '16px', height: '16px' }}
               />
-              <span>Fast-Track Refund (&lt; ₹500)</span>
+              <span>Instant Return Eligible (&lt; ₹500)</span>
             </label>
 
             <label htmlFor={wishlistFilterId} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>

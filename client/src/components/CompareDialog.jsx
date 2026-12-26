@@ -119,15 +119,15 @@ const CompareDialog = ({ onAskAICompare }) => {
                       <td key={item._id || item.id}>
                         {nonRet ? (
                           <span className="badge badge-neutral">
-                            <Ban size={11} aria-hidden="true" /> Final Sale (POL-RET-004)
+                            <Ban size={11} aria-hidden="true" /> Final Sale
                           </span>
                         ) : fastTrack ? (
                           <span className="badge badge-success">
-                            <ShieldCheck size={11} aria-hidden="true" /> Auto-Refund &lt;₹500 (7d)
+                            <ShieldCheck size={11} aria-hidden="true" /> Instant Refund &lt; ₹500
                           </span>
                         ) : (
                           <span className="badge badge-info">
-                            {item.returnWindowDays || 7}-Day · HITL ≥ ₹500
+                            {item.returnWindowDays || 7}-Day Return
                           </span>
                         )}
                       </td>

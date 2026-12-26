@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingBag, ShieldCheck, Cpu, Radio } from 'lucide-react';
+import { ShoppingBag, ShieldCheck, Truck, Headphones } from 'lucide-react';
 
 const Footer = ({ onNavigate }) => {
   return (
@@ -16,11 +16,12 @@ const Footer = ({ onNavigate }) => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
             gap: '32px',
             marginBottom: '32px',
           }}
         >
+          {/* Brand Description */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
               <div
@@ -41,8 +42,8 @@ const Footer = ({ onNavigate }) => {
                 Nex<span className="coral-text">Store</span>
               </span>
             </div>
-            <p style={{ fontSize: '0.84rem', lineHeight: 1.6, color: 'var(--text-muted)' }}>
-              Event-driven 11-microservice commerce platform pairing probabilistic LLM + Hybrid RAG reasoning with deterministic backend refund guardrails and Human-in-the-Loop controls.
+            <p style={{ fontSize: '0.84rem', lineHeight: 1.65, color: 'var(--text-muted)' }}>
+              Curated electronics, wireless audio, footwear, and everyday essentials designed for modern living — backed by verified buyer reviews, encrypted checkout, and transparent 7-day returns.
             </p>
             {onNavigate && (
               <button
@@ -51,56 +52,50 @@ const Footer = ({ onNavigate }) => {
                 className="btn btn-secondary btn-sm"
                 style={{ marginTop: '14px' }}
               >
-                <ShieldCheck size={14} aria-hidden="true" /> Open Support &amp; Policy Studio
+                <ShieldCheck size={14} aria-hidden="true" /> Help &amp; Return Policy
               </button>
             )}
           </div>
 
+          {/* Customer Care */}
           <div>
             <h2 style={{ fontSize: '0.92rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Radio size={15} color="var(--accent-primary)" aria-hidden="true" /> Active Service Mesh
+              <Headphones size={15} color="var(--accent-primary)" aria-hidden="true" /> Customer Care
             </h2>
-            <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {[
-                'ApiGateway · 5014',
-                'Product · 5009',
-                'Cart · 5010',
-                'Auth · 5011',
-                'Order · 5012',
-                'Payment · 5013',
-                'Notification · 5015',
-                'Inventory · 5016',
-                'Review · 5017',
-                'AI-Service · 5018',
-                'Refund · 5019',
-              ].map((svc) => (
-                <li
-                  key={svc}
-                  className="mono"
-                  style={{
-                    fontSize: '0.72rem',
-                    padding: '4px 9px',
-                    background: 'var(--bg-tertiary)',
-                    borderRadius: 'var(--radius-sm)',
-                    border: '1px solid var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {svc}
-                </li>
-              ))}
+            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.84rem' }}>
+              <li>
+                <button type="button" onClick={() => onNavigate?.('catalog')} className="btn btn-ghost btn-sm" style={{ padding: '2px 0', minHeight: 'auto' }}>
+                  Shop All Collections
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate?.('orders')} className="btn btn-ghost btn-sm" style={{ padding: '2px 0', minHeight: 'auto' }}>
+                  Track Your Orders
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate?.('returns')} className="btn btn-ghost btn-sm" style={{ padding: '2px 0', minHeight: 'auto' }}>
+                  Returns &amp; Courier Pickup
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate?.('support-studio')} className="btn btn-ghost btn-sm" style={{ padding: '2px 0', minHeight: 'auto' }}>
+                  24/7 Return Policy Center
+                </button>
+              </li>
             </ul>
           </div>
 
+          {/* Shopping Guarantees */}
           <div>
             <h2 style={{ fontSize: '0.92rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Cpu size={15} color="var(--accent-coral)" aria-hidden="true" /> Production Guardrails
+              <Truck size={15} color="var(--accent-coral)" aria-hidden="true" /> Store Guarantees
             </h2>
-            <ul style={{ listStyle: 'none', fontSize: '0.84rem', lineHeight: 1.85, color: 'var(--text-muted)' }}>
-              <li>Deterministic Refund Engine (&lt; ₹500 &amp; ≤ 7 days)</li>
-              <li>Hybrid BM25 + N-gram RRF Policy Citations (v2026.1)</li>
-              <li>Human-in-the-Loop Queue &amp; PII-Redacted Audit Logs</li>
-              <li>RabbitMQ Idempotent Saga &amp; Non-Damaged Restock</li>
+            <ul style={{ listStyle: 'none', fontSize: '0.84rem', lineHeight: 1.9, color: 'var(--text-muted)' }}>
+              <li>Free Shipping on Orders ₹999+</li>
+              <li>7-Day Instant Refunds on Eligible Items Under ₹500</li>
+              <li>Secure Cards, UPI, NetBanking &amp; Cash on Delivery</li>
+              <li>Live Stock Availability &amp; Back-in-Stock Alerts</li>
             </ul>
           </div>
         </div>
@@ -117,8 +112,8 @@ const Footer = ({ onNavigate }) => {
             color: 'var(--text-muted)',
           }}
         >
-          <span>© {new Date().getFullYear()} NexStore Distributed Commerce Platform</span>
-          <span>Built with React 19 · Vite · Express · MongoDB · Redis · RabbitMQ</span>
+          <span>© {new Date().getFullYear()} NexStore. All rights reserved.</span>
+          <span>Encrypted Payments · 7-Day Returns · Verified Reviews</span>
         </div>
       </div>
     </footer>

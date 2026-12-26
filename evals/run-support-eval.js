@@ -440,22 +440,26 @@ const runRagEvals = () => {
 
 const runEndToEndAgentEval = async () => {
   const store = [];
+  const twoDaysAgo = () => new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
   const orders = {
     "676500000000000000000010": baseOrder({
       _id: "676500000000000000000010",
       originalAmount: 600,
       totalAmount: 450, // coupon prorated < 500 -> AUTO_APPROVED
+      deliveredAt: twoDaysAgo(),
       items: [{ productId: "prod_cable", name: "USB-C Cable", price: 600, quantity: 1 }],
     }),
     "676500000000000000000020": baseOrder({
       _id: "676500000000000000000020",
       originalAmount: 3000,
       totalAmount: 3000, // >= 500 -> ESCALATED_TO_HUMAN
+      deliveredAt: twoDaysAgo(),
       items: [{ productId: "prod_cable", name: "Mechanical Keyboard", price: 3000, quantity: 1 }],
     }),
     "676500000000000000000030": baseOrder({
       _id: "676500000000000000000030",
       userId: "other_user",
+      deliveredAt: twoDaysAgo(),
     }),
   };
 

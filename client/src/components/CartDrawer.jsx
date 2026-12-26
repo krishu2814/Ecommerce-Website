@@ -97,7 +97,7 @@ const CartDrawer = ({ onNavigateToCheckout }) => {
             <ShoppingBag size={40} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} aria-hidden="true" />
             <h2 style={{ fontSize: '1.05rem', marginBottom: '6px' }}>Your bag is empty</h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '18px' }}>
-              Add hardware, gear, or accessories to test the distributed checkout Saga.
+              Explore curated tech, audio, and everyday essentials to fill your bag.
             </p>
             <button type="button" onClick={() => setIsDrawerOpen(false)} className="btn btn-primary btn-sm">
               Browse Catalog

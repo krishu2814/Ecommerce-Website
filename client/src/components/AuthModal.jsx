@@ -41,15 +41,15 @@ const AuthModal = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '22px', gap: '12px' }}>
         <div>
           <span className="badge badge-info" style={{ marginBottom: '8px' }}>
-            Auth-Service · JWT
+            NexStore Account
           </span>
           <h1 id="auth-modal-title" style={{ fontSize: '1.45rem' }}>
             {isSignIn ? 'Sign in to NexStore' : 'Create your account'}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginTop: '4px' }}>
             {isSignIn
-              ? 'Access orders, notifications, policy-grounded refunds & saved AI sessions.'
-              : 'Register as a customer or storefront vendor in seconds.'}
+              ? 'View your orders, track deliveries, manage returns, and get personalized AI support.'
+              : 'Create a shopper or seller account in seconds.'}
           </p>
         </div>
 
@@ -160,7 +160,7 @@ const AuthModal = () => {
               ))}
             </div>
             <p id={roleHintId} style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-              Security rule: Admin accounts cannot be self-registered via public signup and must be promoted via Auth-Service.
+              Choose Shopper for everyday orders and returns, or Seller to list products and manage stock.
             </p>
           </fieldset>
         )}

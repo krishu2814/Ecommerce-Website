@@ -80,7 +80,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
         syncList(list);
       } catch (err) {
         if (showSpinner) {
-          setError(err?.response?.data?.message || 'Unable to load event notifications from Notification-Service.');
+          setError(err?.response?.data?.message || 'Unable to load your notifications right now.');
         }
       } finally {
         if (showSpinner) setLoading(false);
@@ -220,7 +220,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
           <Bell size={20} color="var(--accent-primary)" aria-hidden="true" />
           <div>
             <h1 id="notifications-dialog-title" style={{ fontSize: '1.1rem' }}>
-              Event Notifications
+              Notifications
             </h1>
             <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
               <Radio
@@ -229,10 +229,10 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
                 aria-hidden="true"
               />
               {streamStatus === 'live'
-                ? 'Live SSE + RabbitMQ Push Connected'
+                ? 'Live alerts active'
                 : streamStatus === 'connecting'
-                  ? 'Connecting SSE event stream...'
-                  : 'RabbitMQ feed from Notification-Service'}
+                  ? 'Connecting to live alerts...'
+                  : 'Order, shipping & back-in-stock updates'}
             </p>
           </div>
         </div>
@@ -266,7 +266,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
             <Bell size={34} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} aria-hidden="true" />
             <h2 style={{ fontSize: '1rem', marginBottom: '6px' }}>Sign in to view notifications</h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Stream real-time Server-Sent Events for back-in-stock restocks, order confirmation, and refund decisions.
+              Get instant updates on order confirmations, deliveries, refunds, and restocked favorites.
             </p>
             <button
               type="button"
@@ -291,7 +291,7 @@ const NotificationsDialog = ({ isOpen, onClose, onCountUpdate }) => {
           <div className="surface-card" style={{ padding: '32px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>
             <Mail size={32} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} aria-hidden="true" />
             <p style={{ fontSize: '0.88rem' }}>
-              Connected via SSE! Subscribe to restock alerts or place an order to see instant push notifications arrive here.
+              You&apos;re all caught up! Order updates, refund statuses, and back-in-stock alerts will appear here in real time.
             </p>
           </div>
         ) : (

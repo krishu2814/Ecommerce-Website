@@ -74,7 +74,7 @@ const DashboardPage = () => {
     returnWindowDays: 7,
     isReturnable: true,
     imageUrl: 'https://images.unsplash.com/photo-1586953208448-b95a79798f07?auto=format&fit=crop&w=700&q=80',
-    description: 'High-durability tech accessory published directly to Product-Service & synced to Inventory-Service.',
+    description: 'High-durability everyday workspace accessory.',
   });
   const [creatingProduct, setCreatingProduct] = useState(false);
 
@@ -97,8 +97,8 @@ const DashboardPage = () => {
     } catch (err) {
       setQueueError(
         err?.response?.status === 403
-          ? 'Admin role is required to view the Human-in-the-Loop escalation queue.'
-          : err?.response?.data?.message || 'Unable to load review queue from Refund-Service.'
+          ? 'Admin access is required to view escalated refund tickets.'
+          : err?.response?.data?.message || 'Unable to load the review queue right now.'
       );
       setReviewQueue([]);
     } finally {
@@ -118,8 +118,8 @@ const DashboardPage = () => {
     } catch (err) {
       setAuditError(
         err?.response?.status === 403
-          ? 'Admin role is required to inspect PII-redacted AI decision audit logs.'
-          : err?.response?.data?.message || 'Unable to fetch audit logs from AI-Service.'
+          ? 'Admin access is required to inspect support audit logs.'
+          : err?.response?.data?.message || 'Unable to fetch support audit logs.'
       );
       setAuditLogs([]);
     } finally {
@@ -268,35 +268,35 @@ const DashboardPage = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <div>
-        <h1 style={{ fontSize: '1.75rem' }}>Operations &amp; AI Governance Console</h1>
+        <h1 style={{ fontSize: '1.75rem' }}>Store &amp; Support Operations</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
-          Manage Human-in-the-Loop refund escalations, inspect PII-redacted agent decision logs, process warehouse RMA restocks, and publish products or coupons.
+          Review escalated refund tickets, monitor support decisions, inspect returned packages, and publish products or promo codes.
         </p>
       </div>
 
-      {/* Live Telemetry Strip */}
+      {/* Live Status Strip */}
       <div className="surface-card" style={{ padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 700, fontSize: '0.9rem' }}>
           <Activity size={18} color="var(--success)" aria-hidden="true" />
-          <span>Distributed Control Plane</span>
+          <span>Operations Status</span>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <span className={`badge ${aiHealth ? 'badge-success' : 'badge-neutral'} mono`}>
-            AI-Service: {aiHealth ? `${aiHealth.status} (${aiHealth.model})` : 'Checking'}
+          <span className={`badge ${aiHealth ? 'badge-success' : 'badge-neutral'}`}>
+            Support Assistant: {aiHealth ? 'Online' : 'Checking'}
           </span>
-          <span className={`badge ${refundHealth ? 'badge-success' : 'badge-neutral'} mono`}>
-            Refund-Service: {refundHealth ? refundHealth.status : 'Checking'}
+          <span className={`badge ${refundHealth ? 'badge-success' : 'badge-neutral'}`}>
+            Returns Desk: {refundHealth ? 'Online' : 'Checking'}
           </span>
-          <span className="badge badge-info mono">HITL Pending: {reviewQueue.length}</span>
+          <span className="badge badge-info mono">Pending Escalations: {reviewQueue.length}</span>
         </div>
       </div>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '10px', flexWrap: 'wrap' }}>
         {[
-          { id: 'review', label: 'HITL Escalation Queue', icon: ShieldAlert },
-          { id: 'audit', label: 'AI Decision Audit Logs', icon: FileSearch },
+          { id: 'review', label: 'Refund Review Queue', icon: ShieldAlert },
+          { id: 'audit', label: 'Support Audit Logs', icon: FileSearch },
           { id: 'rma', label: 'Warehouse RMA Desk', icon: RotateCcw },
           { id: 'catalog-ops', label: 'Products & Coupons', icon: PackagePlus },
         ].map((tab) => {
@@ -406,9 +406,9 @@ const DashboardPage = () => {
         <section style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '12px' }}>
             <div>
-              <h2 style={{ fontSize: '1.15rem' }}>PII-Redacted AI Decision Audit Logs</h2>
+              <h2 style={{ fontSize: '1.15rem' }}>Support Decision Audit Logs</h2>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                Immutable governance log from <code className="mono">/api/v1/ai/support/audit-logs</code> recording verified vs stripped citations, tool traces, and latency.
+                Governance records tracking verified policy citations, PII redaction, and automated refund outcomes.
               </p>
             </div>
 
@@ -530,7 +530,7 @@ const DashboardPage = () => {
             <div>
               <h2 style={{ fontSize: '1.15rem' }}>Warehouse Quality Inspection &amp; Refund Execution</h2>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                Non-damaged returns emit <code className="mono">REFUND_PROCESSED</code> and auto-restock inventory in <code className="mono">Inventory-Service</code>; damaged items skip restocking.
+                Non-damaged returns restock available inventory automatically once approved; damaged or defective items are excluded from restock.
               </p>
             </div>
             <button type="button" onClick={fetchRmaQueue} className="btn btn-secondary btn-sm" disabled={rmaLoading}>
@@ -544,7 +544,7 @@ const DashboardPage = () => {
             <div className="surface-card" style={{ padding: '18px', borderLeft: '4px solid var(--danger)' }}>{rmaError}</div>
           ) : rmaQueue.length === 0 ? (
             <div className="surface-card" style={{ padding: '24px', color: 'var(--text-secondary)' }}>
-              No return records in Refund-Service yet.
+              No return records found yet.
             </div>
           ) : (
             rmaQueue.map((item) => (
@@ -600,9 +600,9 @@ const DashboardPage = () => {
         <div className="studio-grid">
           <section className="surface-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div>
-              <h2 style={{ fontSize: '1.15rem' }}>Publish Product to Product-Service</h2>
+              <h2 style={{ fontSize: '1.15rem' }}>Add Product to Storefront</h2>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                Creates real MongoDB products &amp; initializes warehouse stock automatically via RabbitMQ <code className="mono">PRODUCT_CREATED</code>.
+                Publish a new catalog product with opening stock and return policy window.
               </p>
             </div>
 

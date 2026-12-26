@@ -264,23 +264,23 @@ const ProductDetailPage = ({ product, onBack, onAskAI }) => {
               {isNonReturnable ? (
                 <>
                   <Ban size={16} color="var(--danger)" aria-hidden="true" />
-                  <span>Final Sale / Non-Returnable Item (POL-RET-004)</span>
+                  <span>Final Sale — Non-Returnable Item</span>
                 </>
               ) : isFastTrack ? (
                 <>
                   <ShieldCheck size={16} color="var(--success)" aria-hidden="true" />
-                  <span>Instant Refund Eligible (&lt; ₹500 · {product.returnWindowDays || 7}-Day Window · POL-RET-001)</span>
+                  <span>Instant Refund Eligible (Under ₹500 · {product.returnWindowDays || 7}-Day Window)</span>
                 </>
               ) : (
                 <>
                   <RotateCcw size={16} color="var(--info)" aria-hidden="true" />
-                  <span>{product.returnWindowDays || 7}-Day Return Policy · Escalates to Human Review ≥ ₹500 (POL-RET-002)</span>
+                  <span>{product.returnWindowDays || 7}-Day Return Policy · Specialist Review for Orders ≥ ₹500</span>
                 </>
               )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               <Truck size={15} color="var(--accent-primary)" aria-hidden="true" />
-              <span>Dual-phase inventory reservation prevents overselling during checkout.</span>
+              <span>Items are reserved automatically as soon as your checkout begins.</span>
             </div>
           </div>
 
@@ -445,7 +445,7 @@ const ProductDetailPage = ({ product, onBack, onAskAI }) => {
             <MessageSquare size={18} color="var(--accent-primary)" aria-hidden="true" /> Verified Customer Reviews
           </h2>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Served by Review-Service with verified purchase flags and helpfulness voting.
+            Ratings, helpfulness votes, and feedback from verified NexStore buyers.
           </p>
         </div>
 

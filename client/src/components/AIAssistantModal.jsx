@@ -12,7 +12,6 @@ import {
   History,
   Trash2,
   ShieldCheck,
-  AlertTriangle,
 } from 'lucide-react';
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
@@ -45,7 +44,7 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
     {
       role: 'assistant',
       content:
-        'Hello! Switch between **Support & Refunds** (RAG policy citations + deterministic refund guardrails) or **Shopping Assistant** (catalog search & warehouse inventory tools).',
+        'Hello! Switch between **Support & Refunds** (return policy answers and instant refund checks) or **Shopping Assistant** (product recommendations and live availability).',
       thoughtProcess: [],
       recommendedProducts: [],
       citations: [],
@@ -141,7 +140,7 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
         const res = await api.post('/ai/support/chat', { message: userText, sessionId });
         if (res.data?.success && res.data?.data) {
           const data = res.data.data;
-          const thoughtProcess = (data.toolsUsed || []).map((t) => `Tool '${t.toolName}' -> ${t.status}`);
+          const thoughtProcess = (data.toolsUsed || []).map((t) => `Checked ${t.toolName}`);
           setMessages((prev) => [
             ...prev,
             {
@@ -162,14 +161,14 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
       } catch (err) {
         const errMsg =
           err?.response?.status === 401
-            ? 'Sign in to evaluate personal orders or refunds. Note: Public RAG rulebook search works anytime in Support & Policy Studio.'
-            : err?.response?.data?.message || 'Support agent unavailable. Failed closed without executing any refund.';
+            ? 'Please sign in to check your personal orders or request a refund. You can still browse our Help & Return Policy Center anytime.'
+            : err?.response?.data?.message || 'Support assistant is temporarily unavailable. Please try again shortly.';
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
             content: errMsg,
-            thoughtProcess: ['Support call failed closed safely.'],
+            thoughtProcess: ['Temporary connection issue.'],
             recommendedProducts: [],
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           },
@@ -186,8 +185,8 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
         const toolsUsed = agentData.toolsUsed || [];
         const thoughtProcess =
           toolsUsed.length > 0
-            ? toolsUsed.map((t) => `Called '${t.toolName}' (${JSON.stringify(t.args || {})})`)
-            : [`Direct ReAct reasoning via ${agentData.model || 'LLM'}`];
+            ? toolsUsed.map((t) => `Checked ${t.toolName}`)
+            : ['Analyzed catalog & store availability'];
 
         setMessages((prev) => [
           ...prev,
@@ -207,8 +206,8 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
         ...prev,
         {
           role: 'assistant',
-          content: apiErr?.response?.data?.message || 'AI Shopping Assistant could not reach the backend service.',
-          thoughtProcess: ['Service unavailable.'],
+          content: apiErr?.response?.data?.message || 'Unable to reach our shopping assistant right now. Please try again shortly.',
+          thoughtProcess: ['Temporary connection issue.'],
           recommendedProducts: [],
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
@@ -259,10 +258,10 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
           </div>
           <div>
             <h1 id="ai-copilot-title" style={{ fontSize: '1.02rem' }}>
-              NexStore AI Copilot
+              NexStore AI Assistant
             </h1>
-            <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-              Tools + Policy RAG · ReAct Loop
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              Product Recommendations &amp; Refund Help
             </span>
           </div>
         </div>
@@ -434,11 +433,15 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
             {msg.decision && msg.decision !== 'INFO_ONLY' && (
               <div style={{ marginLeft: '34px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <span
-                  className={`badge mono ${
+                  className={`badge ${
                     msg.decision === 'AUTO_APPROVED' ? 'badge-success' : msg.decision === 'DENIED' ? 'badge-danger' : 'badge-warning'
                   }`}
                 >
-                  {msg.decision}
+                  {msg.decision === 'AUTO_APPROVED'
+                    ? 'Instant Approved'
+                    : msg.decision === 'DENIED'
+                      ? 'Not Eligible'
+                      : 'Specialist Review'}
                 </span>
               </div>
             )}
@@ -446,30 +449,8 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
             {msg.citations?.length > 0 && (
               <div style={{ marginLeft: '34px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {msg.citations.map((c, cIdx) => (
-                  <span key={cIdx} className="badge badge-info mono" title={c.title || ''}>
+                  <span key={cIdx} className="badge badge-info" title={c.title || ''}>
                     {c.policyId}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {msg.strippedInvalidCitations?.length > 0 && (
-              <div style={{ marginLeft: '34px' }}>
-                <span className="badge badge-danger mono">
-                  <AlertTriangle size={11} aria-hidden="true" /> Stripped: {msg.strippedInvalidCitations.join(', ')}
-                </span>
-              </div>
-            )}
-
-            {msg.ruleEvaluations?.length > 0 && (
-              <div style={{ marginLeft: '34px', display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {msg.ruleEvaluations.map((r, rIdx) => (
-                  <span
-                    key={rIdx}
-                    className={`badge ${r.passed ? 'badge-success' : 'badge-warning'} mono`}
-                    style={{ textTransform: 'none', fontSize: '0.68rem' }}
-                  >
-                    {r.passed ? 'PASS' : r.severity}: {r.rule}
                   </span>
                 ))}
               </div>
@@ -482,7 +463,7 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
                   onClick={() => setExpandedThoughts((p) => ({ ...p, [idx]: !p[idx] }))}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', color: 'var(--accent-primary)', fontWeight: 700 }}
                 >
-                  <span>{expandedThoughts[idx] ? 'Hide reasoning' : `Tool steps (${msg.thoughtProcess.length})`}</span>
+                  <span>{expandedThoughts[idx] ? 'Hide details' : `View details (${msg.thoughtProcess.length})`}</span>
                   {expandedThoughts[idx] ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
                 </button>
                 {expandedThoughts[idx] && (
@@ -517,7 +498,7 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
         ))}
         {loading && (
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Running agent tools &amp; verifying policy constraints...
+            Checking store catalog and return policies...
           </div>
         )}
         <div ref={messagesEndRef} />
@@ -552,7 +533,7 @@ const AIAssistantModal = ({ isOpen, onClose, initialContext = null, onOpenSuppor
             className="btn btn-ghost btn-sm"
             style={{ fontSize: '0.75rem', justifyContent: 'center' }}
           >
-            Open Full Support &amp; Policy Studio →
+            Open Full Help &amp; Policy Center →
           </button>
         )}
       </div>

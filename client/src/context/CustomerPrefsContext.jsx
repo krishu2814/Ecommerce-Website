@@ -120,7 +120,7 @@ export const CustomerPrefsProvider = ({ children }) => {
     if (!id) return;
 
     if (!isAuthenticated) {
-      addToast('Sign in to activate live SSE & RabbitMQ back-in-stock alerts.', 'info');
+      addToast('Sign in to receive live back-in-stock email and push alerts.', 'info');
       openAuthModal('signin');
       return;
     }

@@ -34,7 +34,6 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
   const cardExpId = useId();
   const cardCvcId = useId();
   const upiIdInput = useId();
-  const simFailId = useId();
 
   const [shippingAddress, setShippingAddress] = useState({
     fullName: user?.name || 'Priya Sharma',
@@ -47,7 +46,7 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
   });
 
   const [paymentMethod, setPaymentMethod] = useState('card');
-  const [selectedGateway, setSelectedGateway] = useState('STRIPE');
+  const [paymentLabel, setPaymentLabel] = useState('Card');
 
   const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
   const [cardExpiry, setCardExpiry] = useState('12/28');
@@ -58,26 +57,11 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
   const [showQrCode, setShowQrCode] = useState(false);
   const [selectedBank, setSelectedBank] = useState('HDFC Bank');
 
-  const [gatewayConfig, setGatewayConfig] = useState(null);
   const [activeCoupons, setActiveCoupons] = useState([]);
-  const [simulateFailure, setSimulateFailure] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [orderResult, setOrderResult] = useState(null);
 
   useEffect(() => {
-    api
-      .get('/payment/config')
-      .then((res) => {
-        if (res.data?.data) setGatewayConfig(res.data.data);
-      })
-      .catch(() => {
-        setGatewayConfig({
-          stripe: { enabled: true, mode: 'SANDBOX' },
-          razorpay: { enabled: true, mode: 'SANDBOX' },
-          cod: { enabled: true, mode: 'STANDARD' },
-        });
-      });
-
     if (isAuthenticated) {
       api
         .get('/coupons')
@@ -90,12 +74,12 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
 
   const handleAutofillStripe = () => {
     setPaymentMethod('card');
-    setSelectedGateway('STRIPE');
+    setPaymentLabel('Card');
     setCardNumber('4242 4242 4242 4242');
     setCardExpiry('12/28');
     setCardCvc('424');
     setCardName(shippingAddress.fullName || 'Priya Sharma');
-    addToast('Stripe sandbox test card applied.', 'info');
+    addToast('Sample test card details filled in.', 'info');
   };
 
   const handleAutofillUpi = (suffix) => {
@@ -134,7 +118,6 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
         couponCode: coupon?.code || null,
         totalAmount: finalTotal,
         paymentMethod: paymentMethod.toUpperCase(),
-        simulateFailure,
       };
 
       let orderId = null;
@@ -143,43 +126,18 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
         orderId = orderRes.data?.data?._id || orderRes.data?.data?.orderId || null;
       } catch (err) {
         setProcessing(false);
-        addToast(err?.response?.data?.message || 'Failed to place order. Ensure items exist in Product-Service.', 'error');
+        addToast(err?.response?.data?.message || 'Unable to place your order. Please verify your cart items and try again.', 'error');
         return;
       }
 
       if (!orderId) {
         setProcessing(false);
-        addToast('Order service did not return a valid order ID.', 'error');
+        addToast('We could not confirm your order reference. Please try again.', 'error');
         return;
       }
 
       const mappedGateway = paymentMethod === 'card' ? 'STRIPE' : paymentMethod === 'cod' ? 'COD' : 'RAZORPAY';
       const idempotencyKey = `idemp_${orderId}_${Date.now()}`;
-
-      if (simulateFailure) {
-        try {
-          await api.post('/payment', {
-            orderId,
-            amount: finalTotal,
-            paymentMethod: paymentMethod.toUpperCase(),
-            preferredGateway: mappedGateway,
-            simulateFailure: true,
-            idempotencyKey,
-          });
-        } catch {
-          // Expected failure
-        }
-
-        setTimeout(() => {
-          setProcessing(false);
-          addToast(
-            'Payment declined! Distributed Saga rolled back: Inventory released & Order marked CANCELLED.',
-            'error',
-            6000
-          );
-        }, 800);
-        return;
-      }
 
       let paymentResult = null;
       let transactionId = `TXN_${mappedGateway}_${Date.now()}`;
@@ -273,7 +231,7 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
 
         <h1 style={{ fontSize: '1.75rem', marginBottom: '8px' }}>Order Confirmed</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginBottom: '22px' }}>
-          Payment verified and RabbitMQ emitted <code className="mono">ORDER_CONFIRMED</code> with idempotent transaction tracking.
+          Thank you for shopping with NexStore. Your items are reserved and a confirmation receipt has been sent to your account.
         </p>
 
         <div className="surface-card" style={{ padding: '18px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px', fontSize: '0.88rem' }}>
@@ -282,12 +240,12 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
             <strong className="mono">{orderResult.orderId}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '8px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Transaction Ref</span>
+            <span style={{ color: 'var(--text-muted)' }}>Payment Reference</span>
             <strong className="mono" style={{ color: 'var(--accent-primary)' }}>{orderResult.transactionId}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '8px' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Gateway</span>
-            <strong>{orderResult.gateway}</strong>
+            <span style={{ color: 'var(--text-muted)' }}>Payment Method</span>
+            <strong>{orderResult.paymentMethod}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: 'var(--text-muted)' }}>Total Paid</span>
@@ -318,10 +276,10 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <h1 style={{ fontSize: '1.75rem' }}>Multi-Gateway Checkout</h1>
+        <h1 style={{ fontSize: '1.75rem' }}>Secure Checkout</h1>
         <span className="badge badge-success">
           <ShieldCheck size={13} aria-hidden="true" />
-          {gatewayConfig?.stripe?.enabled ? 'Stripe · Razorpay · COD Ready' : 'Payment-Service Online'}
+          Encrypted Checkout · Cards, UPI, NetBanking &amp; COD
         </span>
       </div>
 
@@ -419,10 +377,10 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px' }}>
               {[
-                { id: 'card', label: 'Stripe Card', icon: CreditCard, gateway: 'STRIPE' },
-                { id: 'upi', label: 'Razorpay UPI', icon: Smartphone, gateway: 'RAZORPAY' },
-                { id: 'netbanking', label: 'Net Banking', icon: Building2, gateway: 'RAZORPAY' },
-                { id: 'cod', label: 'Cash on Delivery', icon: Truck, gateway: 'COD' },
+                { id: 'card', label: 'Credit / Debit Card', icon: CreditCard },
+                { id: 'upi', label: 'UPI', icon: Smartphone },
+                { id: 'netbanking', label: 'Net Banking', icon: Building2 },
+                { id: 'cod', label: 'Cash on Delivery', icon: Truck },
               ].map((m) => {
                 const Icon = m.icon;
                 const active = paymentMethod === m.id;
@@ -433,7 +391,7 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
                     aria-pressed={active}
                     onClick={() => {
                       setPaymentMethod(m.id);
-                      setSelectedGateway(m.gateway);
+                      setPaymentLabel(m.label);
                     }}
                     className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
                     style={{ flexDirection: 'column', height: 'auto', padding: '12px 8px', gap: '6px' }}
@@ -515,26 +473,9 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
 
             {paymentMethod === 'cod' && (
               <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--warning-bg)', fontSize: '0.84rem' }}>
-                <strong>Cash on Delivery Note (POL-RET-006):</strong> Future refunds on COD orders route to Human Review rather than instant auto-payout so UPI/bank details can be verified safely.
+                <strong>Cash on Delivery Note:</strong> Pay upon delivery. Future returns on COD orders require a quick manual review so we can credit your refund safely to your UPI ID or bank account.
               </div>
             )}
-
-            {/* Saga Rollback Tester */}
-            <div style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', background: 'var(--danger-bg)', border: '1px solid color-mix(in oklab, var(--danger) 30%, transparent)' }}>
-              <label htmlFor={simFailId} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700, color: 'var(--danger)' }}>
-                <input
-                  id={simFailId}
-                  type="checkbox"
-                  checked={simulateFailure}
-                  onChange={(e) => setSimulateFailure(e.target.checked)}
-                  style={{ width: '16px', height: '16px' }}
-                />
-                <span>Simulate Saga Payment Failure &amp; Inventory Rollback</span>
-              </label>
-              <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', marginLeft: '26px' }}>
-                Triggers <code className="mono">PAYMENT_FAILED</code> compensation across Inventory-Service and Order-Service.
-              </p>
-            </div>
           </section>
         </div>
 
@@ -609,14 +550,14 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
             </div>
             <div>
               {paymentMethod === 'cod'
-                ? 'COD orders route refunds to manual review so UPI/bank payout details can be verified (POL-RET-006).'
+                ? 'Cash on Delivery returns complete quick payout verification so your bank or UPI transfer arrives safely.'
                 : finalTotal < 500
-                  ? 'Qualifies for 7-day instant autonomous refund if returned damaged/defective (POL-RET-001).'
-                  : 'Items under ₹500 qualify for instant fast-track refund; claims ≥ ₹500 get 24h specialist review (POL-RET-002).'}
+                  ? 'Prepaid orders under ₹500 qualify for instant 7-day fast-track refunds if damaged or defective.'
+                  : 'Orders under ₹500 qualify for instant refunds; claims of ₹500+ receive 24-hour specialist review.'}
             </div>
             {discountAmount > 0 && subtotal > 0 && (
-              <div className="mono" style={{ fontSize: '0.71rem', color: 'var(--accent-primary)' }}>
-                POL-RET-007 Proration Ratio: {Math.round(((subtotal - discountAmount) / subtotal) * 100)}% of sticker price
+              <div style={{ fontSize: '0.73rem', color: 'var(--accent-primary)', fontWeight: 600 }}>
+                Promo-adjusted refund coverage: {Math.round(((subtotal - discountAmount) / subtotal) * 100)}% of listed item price
               </div>
             )}
           </div>
@@ -624,11 +565,11 @@ const CheckoutPage = ({ onBack, onOrderComplete }) => {
           <button type="submit" disabled={processing || cartItems.length === 0} className="btn btn-primary btn-lg" style={{ width: '100%' }}>
             {processing ? (
               <>
-                <RefreshCw size={17} aria-hidden="true" /> Authorizing {selectedGateway}...
+                <RefreshCw size={17} aria-hidden="true" /> Authorizing {paymentLabel}...
               </>
             ) : (
               <>
-                <Lock size={16} aria-hidden="true" /> Pay {formatCurrency(finalTotal)} ({selectedGateway})
+                <Lock size={16} aria-hidden="true" /> {paymentMethod === 'cod' ? `Place Order (${formatCurrency(finalTotal)})` : `Pay ${formatCurrency(finalTotal)}`}
               </>
             )}
           </button>

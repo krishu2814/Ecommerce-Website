@@ -32,13 +32,13 @@ const VALID_PAGES = new Set([
 ]);
 
 const PAGE_TITLES = {
-  catalog: 'Shop Catalog | NexStore',
-  'support-studio': 'Support & Policy AI Studio | NexStore',
+  catalog: 'NexStore — Shop Curated Tech & Everyday Gear',
+  'support-studio': 'Help & Return Policy Center | NexStore',
   detail: 'Product Details | NexStore',
-  checkout: 'Multi-Gateway Checkout | NexStore',
+  checkout: 'Secure Checkout | NexStore',
   orders: 'My Orders | NexStore',
-  returns: 'Returns & RMA Portal | NexStore',
-  dashboard: 'Operations & Governance Console | NexStore',
+  returns: 'Returns & Refunds | NexStore',
+  dashboard: 'Store Operations | NexStore',
 };
 
 const getInitialPageFromHash = () => {

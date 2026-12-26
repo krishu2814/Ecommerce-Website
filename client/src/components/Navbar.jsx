@@ -33,14 +33,14 @@ const Navbar = ({ currentPage, onNavigate, onSearch, searchQuery, onOpenAI }) =>
 
   const navItems = [
     { id: 'catalog', label: 'Shop', protected: false },
-    { id: 'support-studio', label: 'Support & Policy AI', protected: false, highlight: true },
-    { id: 'orders', label: 'Orders', protected: true },
+    { id: 'support-studio', label: 'Help & Returns Policy', protected: false, highlight: true },
+    { id: 'orders', label: 'My Orders', protected: true },
     { id: 'returns', label: 'Returns', protected: true },
   ];
 
   const isOpsUser = isAuthenticated && (user?.role === 'admin' || user?.role === 'vendor');
   if (isOpsUser) {
-    navItems.push({ id: 'dashboard', label: 'Ops Console', protected: true });
+    navItems.push({ id: 'dashboard', label: 'Seller Desk', protected: true });
   }
 
   const handleNavClick = (item) => {
@@ -108,7 +108,7 @@ const Navbar = ({ currentPage, onNavigate, onSearch, searchQuery, onOpenAI }) =>
                 Nex<span className="coral-text">Store</span>
               </span>
               <span className="mono" style={{ fontSize: '0.64rem', color: 'var(--text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                Agentic Commerce
+                Curated Storefront
               </span>
             </div>
           </button>
@@ -190,10 +190,10 @@ const Navbar = ({ currentPage, onNavigate, onSearch, searchQuery, onOpenAI }) =>
               onClick={onOpenAI}
               className="btn btn-coral btn-sm"
               style={{ borderRadius: 'var(--radius-full)', paddingInline: '12px' }}
-              title="Open AI Shopping & Support Copilot"
+              title="Open AI Shopping & Support Assistant"
             >
               <Sparkles size={14} aria-hidden="true" />
-              <span>AI Copilot</span>
+              <span>AI Assistant</span>
             </button>
 
             <button
@@ -330,10 +330,10 @@ const Navbar = ({ currentPage, onNavigate, onSearch, searchQuery, onOpenAI }) =>
                       </div>
 
                       {[
-                        { id: 'support-studio', label: 'Support & Policy AI', icon: ShieldCheck },
+                        { id: 'support-studio', label: 'Help & Policy Center', icon: ShieldCheck },
                         { id: 'orders', label: 'My Orders', icon: Package },
-                        { id: 'returns', label: 'Returns & RMA', icon: RotateCcw },
-                        ...(isOpsUser ? [{ id: 'dashboard', label: 'Admin Ops Console', icon: LayoutDashboard }] : []),
+                        { id: 'returns', label: 'Returns & Refunds', icon: RotateCcw },
+                        ...(isOpsUser ? [{ id: 'dashboard', label: 'Seller Operations', icon: LayoutDashboard }] : []),
                       ].map((entry) => {
                         const Icon = entry.icon;
                         return (

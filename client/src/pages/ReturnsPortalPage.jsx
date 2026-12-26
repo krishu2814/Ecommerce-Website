@@ -148,25 +148,25 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
 
     if (activeOrder) {
       if (orderStatus !== 'DELIVERED') {
-        routeHint = `Order is ${orderStatus || 'PENDING'} (requires DELIVERED; CONFIRMED escalates to review)`;
+        routeHint = `Order is currently ${orderStatus || 'PENDING'} (eligible once delivered)`;
         hintBadge = 'badge-warning';
       } else if (deliveryAge !== null && deliveryAge > 30) {
-        routeHint = `Delivered ${deliveryAge}d ago (> 30-day window -> likely DENIED, POL-RET-005)`;
+        routeHint = `Delivered ${deliveryAge}d ago (outside our 30-day return window)`;
         hintBadge = 'badge-danger';
       } else if (isCOD) {
-        routeHint = 'COD order routes to 24h human payout verification (POL-RET-006)';
+        routeHint = 'Cash on Delivery returns complete 24-hour payout verification';
         hintBadge = 'badge-warning';
       } else if (deliveryAge !== null && deliveryAge > 7) {
-        routeHint = `Delivered ${deliveryAge}d ago (8–30d window -> Human Review Queue, POL-RET-005)`;
+        routeHint = `Delivered ${deliveryAge}d ago (8–30 day window — eligible for specialist review)`;
         hintBadge = 'badge-warning';
       } else if (!clearReason) {
-        routeHint = 'Reason OTHER routes to Human Review Queue (POL-RET-009)';
+        routeHint = 'Custom return reasons go through 24-hour specialist review';
         hintBadge = 'badge-warning';
       } else if (proratedAmount >= 500) {
-        routeHint = 'Estimated amount ≥ ₹500 routes to 24h Human Review Queue (POL-RET-002)';
+        routeHint = 'Refunds of ₹500 or more go through 24-hour specialist review';
         hintBadge = 'badge-warning';
       } else if (proratedAmount > 0) {
-        routeHint = 'Meets < ₹500 & ≤ 7-day prepaid criteria -> Auto-Approved candidate (POL-RET-001)';
+        routeHint = 'Qualifies for instant fast-track refund (under ₹500, within 7 days)';
         hintBadge = 'badge-success';
       }
     }
@@ -358,12 +358,12 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div>
-          <h1 style={{ fontSize: '1.75rem' }}>Returns &amp; Deterministic Refund RMA</h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
-            Select specific items for partial prorated returns, preview policy routing (&lt; ₹500 within 7d), or schedule courier pickups.
-          </p>
-        </div>
+      <div>
+        <h1 style={{ fontSize: '1.75rem' }}>Returns &amp; Refunds</h1>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
+          Select specific items for partial or full returns, preview your refund calculation, or schedule courier pickups.
+        </p>
+      </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {onOpenSupportStudio && (
@@ -393,7 +393,7 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
       {activeTab === 'list' ? (
         loading ? (
           <div className="surface-card" style={{ padding: '24px', color: 'var(--text-secondary)' }}>
-            Loading returns from Refund-Service...
+            Loading your return requests...
           </div>
         ) : returnsList.length === 0 ? (
           <div className="surface-card" style={{ padding: '54px 20px', textAlign: 'center' }}>
@@ -476,16 +476,16 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
           <div>
             <h2 style={{ fontSize: '1.25rem' }}>Submit Partial or Full Return</h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Pick individual items &amp; quantities to preview coupon-adjusted proration (<code className="mono">POL-RET-007</code>) before submitting.
+              Select items &amp; quantities to preview your discount-adjusted refund amount before submitting.
             </p>
           </div>
 
           <form onSubmit={handleSubmitReturn} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div className="field-group">
-              <label htmlFor={modeId} className="field-label">Submission Workflow</label>
+              <label htmlFor={modeId} className="field-label">Return Option</label>
               <select id={modeId} className="input-field" value={evaluationMode} onChange={(e) => setEvaluationMode(e.target.value)}>
-                <option value="agent">Policy Guardrail Evaluation (POST /returns/agent-evaluate)</option>
-                <option value="standard">Standard Courier RMA Request (POST /returns)</option>
+                <option value="agent">Instant Eligibility Check &amp; Fast-Track Refund</option>
+                <option value="standard">Standard Return &amp; Courier Pickup</option>
               </select>
             </div>
 
@@ -615,11 +615,11 @@ const ReturnsPortalPage = ({ preSelectedOrder, onOpenSupportStudio }) => {
               <div className="field-group">
                 <label htmlFor={reasonCatId} className="field-label">Reason Category</label>
                 <select id={reasonCatId} className="input-field" value={reasonCategory} onChange={(e) => setReasonCategory(e.target.value)}>
-                  <option value="DAMAGED">DAMAGED (No restock)</option>
-                  <option value="DEFECTIVE">DEFECTIVE (No restock)</option>
-                  <option value="WRONG_ITEM">WRONG_ITEM (Restocked)</option>
-                  <option value="MISSING_PARTS">MISSING_PARTS</option>
-                  <option value="OTHER">OTHER (Escalates to HITL)</option>
+                  <option value="DAMAGED">Damaged Item</option>
+                  <option value="DEFECTIVE">Defective / Not Working</option>
+                  <option value="WRONG_ITEM">Wrong Item Delivered</option>
+                  <option value="MISSING_PARTS">Missing Parts or Accessories</option>
+                  <option value="OTHER">Other Issue (Specialist Review)</option>
                 </select>
               </div>
             )}

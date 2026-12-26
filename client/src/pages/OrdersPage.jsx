@@ -4,7 +4,6 @@ import {
   RotateCcw,
   ShieldCheck,
   Clock,
-  Database,
   Search,
   FileText,
   Printer,
@@ -175,13 +174,13 @@ const OrdersPage = ({ onNavigateToReturns, onAskSupportForOrder, onContinueShopp
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '1.75rem' }}>Orders &amp; Saga Lifecycle</h1>
-            <span className="badge badge-neutral mono">
-              <Database size={12} aria-hidden="true" /> {source === 'live' ? 'Live Order-Service' : 'Preview Sample'}
-            </span>
+            <h1 style={{ fontSize: '1.75rem' }}>My Orders</h1>
+            {source === 'demo' && (
+              <span className="badge badge-neutral">Sample View — Sign in to view yours</span>
+            )}
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginTop: '4px' }}>
-            Filter by delivery window, inspect printable invoices, or launch a policy check directly on any order.
+            Track deliveries, download tax invoices, or start an instant return on eligible purchases.
           </p>
         </div>
 
@@ -245,7 +244,7 @@ const OrdersPage = ({ onNavigateToReturns, onAskSupportForOrder, onContinueShopp
 
       {loading ? (
         <div className="surface-card" style={{ padding: '24px', color: 'var(--text-secondary)' }}>
-          Loading orders from Order-Service...
+          Loading your orders...
         </div>
       ) : filteredOrders.length === 0 ? (
         <div className="surface-card" style={{ padding: '54px 20px', textAlign: 'center' }}>
@@ -255,7 +254,7 @@ const OrdersPage = ({ onNavigateToReturns, onAskSupportForOrder, onContinueShopp
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '18px' }}>
             {orders.length === 0
-              ? 'Explore the catalog and complete checkout to track live microservice Saga events here.'
+              ? 'Explore our collections and place your first order to track shipping and invoices here.'
               : 'Clear your status filter or search query to inspect all orders.'}
           </p>
           {orders.length === 0 ? (
