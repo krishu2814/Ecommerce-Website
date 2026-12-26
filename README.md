@@ -41,10 +41,6 @@ The platform is designed to demonstrate how a real-world ecommerce backend can b
 
 ## ⚙️ System Design & Architecture
 
-<p align="center">
-  <img width="100%" alt="Ecommerce Microservices System Design" src="https://github.com/user-attachments/assets/58ea588e-2505-4b59-8afd-3194edb8d29b" />
-</p>
-
 The platform decomposes standard ecommerce domains into independently deployable, loosely coupled services. Synchronous operations (queries, auth checks, reverse proxy routing) occur over **HTTP REST**, while critical distributed business state transitions (order placement, inventory reservation, payment processing, cart clearance) occur asynchronously through **RabbitMQ Topic Exchanges**.
 
 ```text
